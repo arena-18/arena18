@@ -10,7 +10,7 @@ import type { PropPlan } from "@/lib/practice/prop/rules";
 // check against the run, and where to do it for real. A pass and a payout lead with the firms; a failure leads with
 // what tripped it, the firms underneath.
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 export function MilestoneCard({ milestone, plan, date, bought, onNext }: { milestone: Milestone; plan: PropPlan; date: string; bought?: string | null; onNext(): void }) {
   const planShort = plan.name.split(/[,→]/)[0].trim();
@@ -22,7 +22,7 @@ export function MilestoneCard({ milestone, plan, date, bought, onNext }: { miles
   if (milestone.kind === "passed") {
     tag = { text: "Passed", tone: "border-gain text-gain" };
     headline = `Passed the ${planShort} on morning ${morning}`;
-    const closest = milestone.closestLosses === null ? "" : ` · at worst ${plural(milestone.closestLosses, "loss")} above the floor`;
+    const closest = milestone.closestLosses === null ? "" : ` · at worst ${plural(milestone.closestLosses, "loss", "losses")} above the floor`;
     facts = `${plural(milestone.trades, "trade")} over ${plural(milestone.daysTraded, "day")} · worst day ${formatMoney(milestone.worstDay, true)}${closest}`;
     next = "Keep going funded";
   } else if (milestone.kind === "payout") {

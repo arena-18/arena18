@@ -335,13 +335,37 @@ section.block { padding: 112px 0 0; }
 .tape-row b { color: var(--text); font-weight: 500; }
 @keyframes tape { to { transform: translateX(-100%); } }
 
-/* Real screenshots */
-.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 32px 0 16px; }
-.tabs button { font: 500 13px/1 var(--font-mono); padding: 10px 14px; border-radius: var(--radius-s); border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
-.tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
-.shot { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #131315; box-shadow: 0 50px 110px -50px rgba(0,0,0,.7); }
-.shot img { width: 100%; height: auto; }
-.shot figcaption { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding: 12px 16px; border-top: 1px solid var(--line); background: var(--bg-2); }
+/* The app, recorded: five clips on one board. The 18 bulbs under it light as the clip plays */
+.reel { margin-top: 40px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); overflow: hidden; box-shadow: 0 60px 120px -60px color-mix(in srgb, var(--accent) 26%, transparent); }
+.chans { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--line); }
+.chans button { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 17px 18px 14px; border: 0; background: none; color: var(--muted); font: 900 23px/1 var(--font-head); letter-spacing: 0.04em; text-transform: uppercase; text-align: left; cursor: pointer; transition: background-color .15s, color .15s; }
+.chans button + button { border-left: 1px solid var(--line); }
+.chans button i { font: 500 11px/1 var(--font-mono); letter-spacing: 0.04em; opacity: .75; }
+.chans button:hover { color: var(--text); background: var(--bg-3); }
+.chans button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+.chans button:focus-visible { outline-offset: -4px; }
+.chans button[aria-selected="true"]:focus-visible { outline-color: var(--accent-ink); }
+.screen { position: relative; aspect-ratio: 16 / 10; background: #000; }
+.screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; visibility: hidden; transition: opacity .35s; }
+.screen video.on { opacity: 1; visibility: visible; }
+.bigplay { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; width: 100%; border: 0; background: rgba(0, 0, 0, .38); cursor: pointer; }
+.bigplay[hidden] { display: none; }
+.bigplay span { display: inline-flex; align-items: center; gap: 12px; padding: 17px 26px 14px; background: var(--accent); color: var(--accent-ink); border-radius: var(--radius-s); font: 900 24px/1 var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; }
+.board-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 32px; align-items: end; padding: 20px 22px 20px; border-top: 1px solid var(--line); }
+.beat { min-width: 0; min-height: 68px; }
+.beat b { display: block; font: 900 clamp(28px, 3vw, 40px)/1 var(--font-head); letter-spacing: 0.01em; text-transform: uppercase; text-wrap: balance; }
+.beat span { display: block; margin-top: 7px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.beat.new b, .beat.new span { animation: beatin .35s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes beatin { from { opacity: 0; transform: translateY(9px); } }
+.deckrow { display: flex; align-items: center; gap: 8px; }
+.deckrow button { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-s); background: none; color: var(--text); cursor: pointer; }
+.deckrow button:hover { border-color: var(--muted); }
+.seek { grid-column: 1 / -1; position: relative; height: 22px; display: grid; grid-template-columns: repeat(18, 1fr); align-items: center; justify-items: center; }
+.seek i { width: 11px; height: 11px; border-radius: 50%; background: #2B3023; transition: background-color .2s, box-shadow .2s; }
+.seek i.lit { background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent); }
+.seek input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seek:focus-within { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-s); }
+.reel-note { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
 
 /* Firms */
 .ways { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 40px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); }
@@ -450,8 +474,8 @@ h3 { font: 900 23px/1.02 var(--font-head); letter-spacing: 0.02em; text-transfor
 .stamp { font-family: var(--font-display); font-weight: 900; font-size: 24px; letter-spacing: 0.06em; }
 .how li::before { font: 900 19px/1 var(--font-head); background: var(--accent); color: var(--accent-ink); }
 .how b { font: 900 22px/1.05 var(--font-head); letter-spacing: 0.02em; text-transform: uppercase; }
-.tabs button, .os button { font: 900 16px/1 var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; }
-.tabs button[aria-selected="true"], .os button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.os button { font: 900 16px/1 var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; }
+.os button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 summary { font: 900 22px/1.1 var(--font-head); letter-spacing: 0.02em; text-transform: uppercase; }
 .close { background: var(--accent); color: var(--accent-ink); border-top: 0; }
 .close-brand { flex: 0 0 100%; margin-bottom: 20px; }
@@ -466,6 +490,7 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
 @media (max-width: 900px) {
   .nav nav { display: none; }
   .nav .right { margin-left: auto; }
+  .nav .btn { white-space: nowrap; padding: 0 12px; }
   .nav .code { display: none; } /* a phone has room for two; the code is linked again at the foot */
   .hero { display: flex; flex-direction: column; }
   #heroChart { position: relative; inset: auto; order: 2; height: 380px; -webkit-mask-image: none; mask-image: none; border-top: 1px solid var(--line); }
@@ -499,6 +524,15 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
   .replay canvas { height: 240px; } .rp-bar span:nth-child(2) { display: none; } .rp-track { min-width: 40px; } .replay .pip { font-size: 9px; padding: 6px 0; } .rp-head { flex-direction: column; gap: 4px; }
   .brow { padding: 11px 0; }
 }
+@media (max-width: 700px) {
+  /* A phone gets clips cut to its shape, close enough to read, and the five names in a row that scrolls */
+  .chans { display: flex; overflow-x: auto; scrollbar-width: none; } .chans::-webkit-scrollbar { display: none; }
+  .chans button { flex: none; padding: 16px 18px 13px; }
+  .screen { aspect-ratio: 4 / 5; }
+  .board-foot { grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: 16px; gap: 14px 12px; }
+  .beat { min-height: 96px; } #reelFull { display: none; }
+  .seek i { width: 9px; height: 9px; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -515,6 +549,7 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
       <a href="#trade">Trade</a>
       <a href="#backtest">Backtest</a>
       <a href="#copy">Copy</a>
+      <a href="#app">Watch</a>
       <a href="#firms">Firms</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -687,18 +722,33 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
 
 <section class="block" id="app">
   <div class="wrap">
-    <span class="tag"><b>Screenshots</b></span>
-    <h2 style="margin-top:18px">No mock-ups from here down.</h2>
-    <div class="tabs" role="tablist" aria-label="Pages of the app">
-      <button role="tab" aria-selected="true" data-shot="trade" data-cap="Trade. Long drops a box sized to your risk. Drag its lines, then place.">Trade</button>
-      <button role="tab" aria-selected="false" data-shot="backtest" data-cap="Backtest. A New York morning replayed on a prop account, its floor and target beside it.">Backtest</button>
-      <button role="tab" aria-selected="false" data-shot="journal" data-cap="Journal. Trades by day in R, each asking one question.">Journal</button>
-      <button role="tab" aria-selected="false" data-shot="accounts" data-cap="Accounts. All clear, and how many losses each account can take.">Accounts</button>
+    <span class="tag"><b>Watch it</b></span>
+    <div class="sec-head">
+      <h2>No mock-ups. <em>This is the app.</em></h2>
+      <p>Five short recordings of Arena 18 itself, from the first click to the result. Prices are simulated and the trades were made for the clips.</p>
     </div>
-    <figure class="shot" style="margin:0">
-      <img id="shotImg" src="shots/trade.jpg" width="2880" height="1720" alt="The Trade page of Arena 18">
-      <figcaption><span id="shotCap">Trade. Long drops a box sized to your risk. Drag its lines, then place.</span><span class="mono">Simulated prices</span></figcaption>
-    </figure>
+    <div class="reel" id="reel">
+      <div class="chans" role="tablist" aria-label="Clips">
+        <button role="tab" id="ch-trade" aria-controls="screen" aria-selected="true" data-clip="trade"><i>01</i>Trade</button>
+        <button role="tab" id="ch-charts" aria-controls="screen" aria-selected="false" tabindex="-1" data-clip="charts"><i>02</i>Charts</button>
+        <button role="tab" id="ch-backtest" aria-controls="screen" aria-selected="false" tabindex="-1" data-clip="backtest"><i>03</i>Backtest</button>
+        <button role="tab" id="ch-journal" aria-controls="screen" aria-selected="false" tabindex="-1" data-clip="journal"><i>04</i>Journal</button>
+        <button role="tab" id="ch-share" aria-controls="screen" aria-selected="false" tabindex="-1" data-clip="share"><i>05</i>Share</button>
+      </div>
+      <div class="screen" id="screen" role="tabpanel" aria-labelledby="ch-trade">
+        <video class="on" muted playsinline controls preload="none" poster="shots/trade.jpg?v=2" src="shots/trade.mp4?v=2" data-clip="trade" aria-label="Recording of the Trade page: a long box is dropped, its stop dragged, the order placed and its target hit"></video>
+        <button class="bigplay" id="reelPlay" type="button" hidden><span>&#9654;&#xFE0E; Play the clip</span></button>
+      </div>
+      <div class="board-foot">
+        <div class="beat" id="beat"><b>Press Long.</b><span>A box drops at the price, sized to a $200 risk.</span></div>
+        <div class="deckrow">
+          <button type="button" id="reelPause" aria-label="Play"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg></button>
+          <button type="button" id="reelFull" aria-label="Full screen"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+        </div>
+        <div class="seek" id="seek"><input type="range" id="seekBar" min="0" max="1000" value="0" step="1" aria-label="Place in the clip"></div>
+      </div>
+    </div>
+    <p class="reel-note">Recorded December 2026 on simulated prices. No sound.</p>
   </div>
 </section>
 
@@ -1229,13 +1279,101 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
     document.querySelectorAll("[data-play]").forEach(function (el) { io.observe(el); });
   }
 
-  /* ── Screenshots ── */
-  document.querySelectorAll(".tabs button").forEach(function (b) {
-    b.addEventListener("click", function () {
-      document.querySelectorAll(".tabs button").forEach(function (o) { o.setAttribute("aria-selected", String(o === b)); });
-      $("shotImg").src = "shots/" + b.dataset.shot + ".jpg"; $("shotImg").alt = "The " + b.textContent + " page of Arena 18"; $("shotCap").textContent = b.dataset.cap;
+  /* ── The recordings: one plays while it is in view, its words and bulbs in time with it, then the next ── */
+  (function () {
+    var reel = $("reel"); if (!reel) return;
+    // Seconds into each clip, what to say, and the line under it
+    var CLIPS = /*CLIPS*/{
+      trade: { len: 18.8, alt: "Recording of the Trade page", beats: [
+        [0, "Press Long.", "A box drops at the price, sized to a $200 risk."],
+        [3.58, "Wider stop, fewer contracts.", "Drag the line. The size follows it."],
+        [5.62, "Tighter stop, more of them.", "The dollars at risk stay close to the $200 you set."],
+        [8.33, "Buy from the chart.", "The stop and target go in with the order."],
+        [10.66, "Now leave it alone.", "Sped up here: about eight minutes in six seconds."],
+        [16.86, "Target hit. +1.5R.", "The trade is already in the journal."]] },
+      charts: { len: 17.6, alt: "Recording of three linked charts", beats: [
+        [0, "One press for a whole triad.", "Pick the markets you read together."],
+        [2.95, "Three markets, one crosshair.", "The higher timeframe candles sit beside price on each."],
+        [8.33, "Add what you read.", "Session volume profiles, found by typing."],
+        [14.96, "Switch one. They all follow.", "Charts can share a timeframe, a market, or nothing."]] },
+      backtest: { len: 19.2, alt: "Recording of the Backtest page", beats: [
+        [0, "Morning 9 of an evaluation.", "A past session plays back, minute by minute."],
+        [5.43, "Trade it like it's live.", "Same box, same clicks. $400 at risk on a 50K account."],
+        [9.02, "Let it play out.", "Fills, floor and target are worked out on every minute."],
+        [13.8, "Target hit.", "End the morning and the account is read by its rules."],
+        [16.39, "Passed.", "By the firm's own rules, on simulated prices."]] },
+      journal: { len: 19.1, alt: "Recording of the Journal", beats: [
+        [0, "Did you keep your plan?", "The result stays hidden until you answer."],
+        [3.7, "A good loss is still good.", "It lost, and the plan did its job. So it is grey, not red."],
+        [7.24, "Your month in R.", "Red rings are the days you broke the plan."],
+        [12.23, "What works. What costs you.", "And how likely each one is to be luck."],
+        [15.23, "Or just ask.", "Plain words find the trades."]] },
+      share: { len: 24.7, alt: "Recording of the Share studio", beats: [
+        [0, "Take any trade.", "It plays back in the journal as it happened."],
+        [3.96, "Make it a card.", "Mark it up, set the look, download it."],
+        [6.34, "Build the story.", "One press adds the higher timeframes."],
+        [10.1, "It plays itself.", "A video to post, made on your own computer."]] }
+    }/*END*/;
+    var ORDER = Object.keys(CLIPS), screenEl = $("screen"), beat = $("beat"), bar = $("seekBar"), narrow = matchMedia("(max-width: 700px)");
+    var suffix = narrow.matches ? "-phone" : "", videos = {}, now = "trade", seen = false, held = reduce, said = "", bulbs = [];
+    for (var n = 0; n < 18; n++) { var i = document.createElement("i"); $("seek").insertBefore(i, bar); bulbs.push(i); }
+    ORDER.forEach(function (name) {
+      var v = screenEl.querySelector('video[data-clip="' + name + '"]');
+      if (!v) { v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", ""); v.dataset.clip = name; v.setAttribute("aria-label", CLIPS[name].alt); screenEl.insertBefore(v, $("reelPlay")); }
+      v.removeAttribute("controls"); v.preload = "none"; videos[name] = v;
+      source(name);
+      v.addEventListener("ended", function () { if (name === now && !held) pick(ORDER[(ORDER.indexOf(name) + 1) % ORDER.length]); });
+      v.addEventListener("play", face); v.addEventListener("pause", face);
     });
-  });
+    function source(name) { var v = videos[name]; v.poster = "shots/" + name + suffix + ".jpg?v=2"; v.src = "shots/" + name + suffix + ".mp4?v=2"; }
+    function face() {
+      var on = !videos[now].paused;
+      $("reelPause").setAttribute("aria-label", on ? "Pause" : "Play");
+      $("reelPause").innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="' + (on ? "M3.5 2.5h3.2v11H3.5zM9.3 2.5h3.2v11H9.3z" : "M4 2.5v11l9-5.5z") + '"/></svg>';
+      $("reelPlay").hidden = on || !held;
+    }
+    function play() { var p = videos[now].play(); if (p) p.catch(function () { held = true; face(); }); }
+    function pick(name) {
+      if (name !== now) { var was = videos[now]; was.pause(); was.classList.remove("on"); now = name; videos[now].classList.add("on"); }
+      videos[now].currentTime = 0;
+      ORDER.forEach(function (n) { var b = $("ch-" + n); b.setAttribute("aria-selected", String(n === now)); b.tabIndex = n === now ? 0 : -1; });
+      screenEl.setAttribute("aria-labelledby", "ch-" + now);
+      var tab = $("ch-" + now), row = tab.parentNode; if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: tab.offsetLeft - 24, behavior: reduce ? "auto" : "smooth" });
+      draw(); face(); if (seen && !held) play();
+    }
+    function draw() {
+      var v = videos[now], clip = CLIPS[now], len = v.duration || clip.len, t = v.currentTime, at = t / len, words = clip.beats[0];
+      clip.beats.forEach(function (b) { if (t >= b[0]) words = b; });
+      for (var n = 0; n < 18; n++) tog(bulbs[n], "lit", at * 18 > n + 0.15);
+      if (document.activeElement !== bar || !v.paused) bar.value = Math.round(at * 1000);
+      bar.setAttribute("aria-valuetext", Math.round(t) + " of " + Math.round(len) + " seconds");
+      if (said !== words[1] + now) {
+        var first = said === ""; said = words[1] + now; beat.children[0].textContent = words[1]; beat.children[1].textContent = words[2];
+        beat.classList.remove("new"); if (!first) { void beat.offsetWidth; beat.classList.add("new"); }
+      }
+      // The next clip is fetched once this one is under way, so the change has no wait
+      var next = videos[ORDER[(ORDER.indexOf(now) + 1) % ORDER.length]]; if (at > 0.4 && !v.paused && next.preload === "none") next.preload = "auto";
+    }
+    (function tick() { if (seen && !videos[now].paused) draw(); requestAnimationFrame(tick); })();
+    ORDER.forEach(function (name, i) {
+      $("ch-" + name).addEventListener("click", function () { held = false; seen = true; pick(name); });
+      $("ch-" + name).addEventListener("keydown", function (e) {
+        var to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : null; if (to === null) return;
+        e.preventDefault(); var b = $("ch-" + ORDER[(to + ORDER.length) % ORDER.length]); b.focus(); b.click();
+      });
+    });
+    function toggle() { if (videos[now].paused) { held = false; if (videos[now].ended) videos[now].currentTime = 0; play(); } else { held = true; videos[now].pause(); } }
+    $("reelPause").addEventListener("click", toggle); $("reelPlay").addEventListener("click", toggle);
+    screenEl.addEventListener("click", function (e) { if (e.target.tagName === "VIDEO") toggle(); });
+    $("reelFull").addEventListener("click", function () { var v = videos[now]; if (v.requestFullscreen) v.requestFullscreen(); else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); });
+    bar.addEventListener("input", function () { var v = videos[now]; v.currentTime = bar.value / 1000 * (v.duration || CLIPS[now].len); draw(); });
+    videos.trade.addEventListener("seeked", draw);
+    narrow.addEventListener("change", function () { suffix = narrow.matches ? "-phone" : ""; ORDER.forEach(source); pick(now); });
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (es) {
+      seen = es[es.length - 1].isIntersecting; if (seen) { if (!held) play(); } else videos[now].pause();
+    }, { threshold: 0.35 }).observe(screenEl);
+    draw(); face();
+  })();
 
   /* ── Install ── */
   var RAW = "https://arena18.app/install", REPO = "https://github.com/arena-18/arena18/blob/main/install";

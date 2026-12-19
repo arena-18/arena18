@@ -1,8 +1,9 @@
 # The Arena 18 website
 
-[arena18.app](https://arena18.app): a single static page (`index.html`, its screenshot in `shots/`, the link preview
-picture `social.jpg`) for people to find the app and install it. It needs no build: host the folder anywhere that serves
-static files. Opened straight from the disk its animations may not run; serve the folder instead
+[arena18.app](https://arena18.app): a single static page for people to find the app and install it. It is `index.html`,
+its five recordings of the app in `shots/` (each wide and cut for a phone, with a picture to show before it plays) and
+the link preview picture `social.jpg`. It needs no build: host the folder anywhere that serves static files. Opened
+straight from the disk its animations may not run; serve the folder instead
 (`python3 -m http.server 3040 --directory site`).
 
 ## The install addresses

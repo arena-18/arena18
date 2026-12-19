@@ -3,3 +3,5 @@
 *.sh text eol=lf
 *.ico binary
 *.icns binary
+# The website's clips are for the website: left out of the copy the installer downloads
+site/shots/*.mp4 export-ignore
