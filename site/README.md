@@ -8,7 +8,8 @@ static files. Opened straight from the disk its animations may not run; serve th
 ## The install addresses
 
 `_redirects` (read by Cloudflare Pages and Netlify) hands `arena18.app/install.sh` and `arena18.app/install.ps1` on to
-the installers in this repository, so the line people paste is short and the script they run is the one here.
+the installers in this repository, so the line people paste is short and the script they run is the one here. `arena18.app/discord` is handed on to the Discord
+invite the same way, so a new invite is one line here and every link to it keeps working.
 
 ## The signup boxes
 

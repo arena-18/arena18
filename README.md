@@ -1,6 +1,6 @@
 # Arena 18
 
-**[arena18.app](https://arena18.app)** · free · open source · runs on your computer
+**[arena18.app](https://arena18.app)** · **[Discord](https://arena18.app/discord)** · free · open source · runs on your computer
 
 A free futures trading desk for prop traders that runs on your own computer: a chart to trade from, a prop firm simulator to backtest
 on, copy trading across your accounts, a journal, and a check on every account before you walk away.
@@ -37,7 +37,8 @@ live prices, your accounts, and a Databento key for real sessions to backtest. A
 afterwards.
 
 Built and used every day on macOS. The Windows version is new: every change is installed and started on Windows by an
-automatic check, but nobody has traded on it daily yet. Something wrong? Settings has **Report a problem**.
+automatic check, but nobody has traded on it daily yet. Something wrong? Settings has **Report a problem**, or ask in the
+[Discord](https://arena18.app/discord).
 
 ### Updating
 

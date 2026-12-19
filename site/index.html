@@ -466,6 +466,7 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
 @media (max-width: 900px) {
   .nav nav { display: none; }
   .nav .right { margin-left: auto; }
+  .nav .code { display: none; } /* a phone has room for two; the code is linked again at the foot */
   .hero { display: flex; flex-direction: column; }
   #heroChart { position: relative; inset: auto; order: 2; height: 380px; -webkit-mask-image: none; mask-image: none; border-top: 1px solid var(--line); }
   .hero-copy { padding: 56px 0 40px; }
@@ -518,7 +519,8 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
       <a href="#faq">FAQ</a>
     </nav>
     <div class="right">
-      <a class="btn small" href="https://github.com/arena-18/arena18">GitHub</a>
+      <a class="btn small" href="/discord">Discord</a>
+      <a class="btn small code" href="https://github.com/arena-18/arena18">GitHub</a>
       <a class="btn small primary" href="#install">Install free</a>
     </div>
   </div>
@@ -804,7 +806,7 @@ footer .brand { font-size: 22px; margin-bottom: 16px; }
   <div class="wrap">
     <div class="close-brand"><div><span class="brand big" role="img" aria-label="Arena 18"><span>Arena</span><b>18</b></span><div class="bulbs" aria-hidden="true"></div></div></div>
     <h2 style="max-width: 16ch">Practise tomorrow's session <em>tonight.</em></h2>
-    <div class="cta"><a class="btn primary" href="#install">Install free</a><a class="btn" href="https://github.com/arena-18/arena18">Read the code</a></div>
+    <div class="cta"><a class="btn primary" href="#install">Install free</a><a class="btn" href="/discord">Join the Discord</a><a class="btn" href="https://github.com/arena-18/arena18">Read the code</a></div>
   </div>
 </section>
 
