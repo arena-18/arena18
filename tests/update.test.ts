@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import pkg from "../package.json";
-import { newerVersion, reportUrl } from "@/lib/update";
+import { reportUrl } from "@/lib/update";
+import { newerVersion } from "@/lib/version";
 import { updateCommand, updateStatus } from "@/server/update";
 
 const replying = (body: unknown, ok = true) => vi.fn(async () => new Response(JSON.stringify(body), { status: ok ? 200 : 404 })) as unknown as typeof fetch;

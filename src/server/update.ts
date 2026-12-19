@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import pkg from "../../package.json";
-import { newerVersion, type UpdateStatus } from "@/lib/update";
+import type { UpdateStatus } from "@/lib/update";
+import { newerVersion } from "@/lib/version";
 
 // Server only. Whether a newer version is out (17 Dec 2026). The app asks GitHub for the newest package.json twice a day
 // at most, only while a page is open, and sends nothing about this computer or its trades. UPDATE_CHECK=off in .env.local

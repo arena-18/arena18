@@ -14,13 +14,6 @@ export interface UpdateStatus {
   system: string;
 }
 
-/** Whether version `a` ("0.2.0") is later than `b` */
-export function newerVersion(a: string, b: string): boolean {
-  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
-  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
-  return false;
-}
-
 /** A new report on GitHub with the version and system filled in, which the person reads before sending */
 export function reportUrl(status: UpdateStatus | null): string {
   const about = status ? `\n\n---\nArena 18 ${status.version} on ${status.system}` : "";
