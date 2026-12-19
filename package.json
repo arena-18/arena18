@@ -1,0 +1,42 @@
+{
+  "name": "arena18",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1",
+    "app:install": "sh scripts/arena18.sh install",
+    "app:update": "sh scripts/arena18.sh update",
+    "app:restart": "sh scripts/arena18.sh restart",
+    "app:start": "sh scripts/arena18.sh start",
+    "app:stop": "sh scripts/arena18.sh stop",
+    "app:status": "sh scripts/arena18.sh status",
+    "app:logs": "sh scripts/arena18.sh logs",
+    "app:uninstall": "sh scripts/arena18.sh uninstall",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^10.0.11",
+    "lightweight-charts": "^5.3.0",
+    "mediabunny": "^1.61.4",
+    "next": "16.4.6",
+    "playwright-core": "^1.63.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.4",
+    "@types/react": "^19",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5",
+    "vitest": "^5.0.2"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}

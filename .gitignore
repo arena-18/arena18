@@ -1,0 +1,22 @@
+node_modules/
+.data/
+.env*
+!.env.example
+.next*/
+.next-live
+*.tsbuildinfo
+.DS_Store
+.claude/
+.data-dev/
+.data-standin/
+.data-fresh/
+next-env.d.ts
+# Made by the installer
+.node/
+.packages-*/
+.install.*/
+.port
+install.log
+# Design work that is not part of the site
+site/landing-prototype.html
+site/drafts/

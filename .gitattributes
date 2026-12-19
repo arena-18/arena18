@@ -1,0 +1,5 @@
+# Windows batch files need Windows line endings, shell scripts Unix ones, whatever the copy was made on
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.ico binary
+*.icns binary

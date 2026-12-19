@@ -1,0 +1,103 @@
+# Every change is tested, then installed from nothing by the same installers people run, on Windows, Linux and macOS.
+name: Check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high --omit=dev
+      - run: npm run typecheck
+      - run: npm test
+
+  install-windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pack this version as GitHub would
+        shell: bash
+        run: git archive --format=zip --prefix=arena18-main/ -o "$RUNNER_TEMP/app.zip" HEAD
+      - name: Install with Windows PowerShell and a Node.js of its own
+        shell: powershell
+        run: |
+          $env:ARENA18_SOURCE = "$env:RUNNER_TEMP\app.zip"
+          $env:ARENA18_DIR = "$env:RUNNER_TEMP\my arena18"
+          $env:ARENA18_OWN_NODE = "1"
+          $env:ARENA18_QUIET = "1"
+          Get-Content install.ps1 -Raw | Invoke-Expression
+      - name: Start it from its Start menu shortcut's file, and open each page
+        shell: powershell
+        run: |
+          $env:ARENA18_QUIET = "1"
+          $dir = "$env:RUNNER_TEMP\my arena18"
+          if (-not (Test-Path ([Environment]::GetFolderPath("Programs") + "\Arena 18.lnk"))) { throw "No Start menu shortcut" }
+          $port = (Get-Content "$dir\.port" -Raw).Trim()
+          Start-Process "$dir\scripts\windows\Arena18.cmd" -WorkingDirectory $dir
+          $up = $false
+          foreach ($i in 1..60) { try { Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/" -TimeoutSec 2 | Out-Null; $up = $true; break } catch { Start-Sleep 1 } }
+          if (-not $up) { throw "It did not start" }
+          foreach ($page in "", "backtest", "journal", "accounts", "settings", "api/settings", "api/update", "api/feed/status") {
+            $reply = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$port/$page"
+            Write-Host "/$page $($reply.StatusCode)"
+          }
+      - name: Update it while it runs, keeping the data
+        shell: powershell
+        run: |
+          $env:ARENA18_SOURCE = "$env:RUNNER_TEMP\app.zip"
+          $env:ARENA18_DIR = "$env:RUNNER_TEMP\my arena18"
+          $env:ARENA18_QUIET = "1"
+          Set-Content "$env:ARENA18_DIR\.env.local" "UPDATE_CHECK=off"
+          New-Item -ItemType Directory -Force "$env:ARENA18_DIR\.data" | Out-Null
+          Set-Content "$env:ARENA18_DIR\.data\mine.txt" "kept"
+          Get-Content install.ps1 -Raw | Invoke-Expression
+          if ((Get-Content "$env:ARENA18_DIR\.data\mine.txt") -ne "kept") { throw "Data was lost" }
+          if (-not (Test-Path "$env:ARENA18_DIR\.env.local")) { throw "Keys were lost" }
+
+  install-unix:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub charges ten times the minutes for a Mac while the repository is private; it is free once public
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+    env:
+      ARENA18_QUIET: 1
+      ARENA18_OWN_NODE: 1
+    steps:
+      - uses: actions/checkout@v5
+      - run: git archive --format=tar.gz --prefix=arena18-main/ -o "$RUNNER_TEMP/app.tar.gz" HEAD
+      - name: Install, start, open each page, update
+        run: |
+          export ARENA18_SOURCE="$RUNNER_TEMP/app.tar.gz"
+          sh < install.sh
+          cd "$HOME/arena18"
+          if [ "$RUNNER_OS" = Linux ]; then (sh scripts/arena18.sh serve > serve.log 2>&1 &) ; fi
+          url="$(sh scripts/arena18.sh url)"
+          for i in $(seq 60); do curl -fs -o /dev/null "$url/" && break; sleep 1; done
+          for page in "" backtest journal accounts settings api/settings api/update api/feed/status; do curl -fs -o /dev/null -w "/$page %{http_code}\n" "$url/$page"; done
+          mkdir -p .data && echo kept > .data/mine.txt && echo UPDATE_CHECK=off > .env.local
+          (cd "$GITHUB_WORKSPACE" && sh < install.sh)
+          grep -q kept .data/mine.txt && test -f .env.local

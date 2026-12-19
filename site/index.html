@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en" data-vibe="arena">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena 18 · a free futures trading desk for prop traders</title>
+<meta name="description" content="Trade from the chart, backtest your evaluation under your firm's rules, and copy every trade to all your accounts. Free, open source, and it runs on your own computer.">
+<meta property="og:title" content="Arena 18 · a whole prop trading desk. Free.">
+<meta property="og:description" content="Trade from the chart, backtest your evaluation, and copy every trade to all your accounts. Free and open source.">
+<meta property="og:type" content="website">
+<!-- A whole address, as link previews need one: served from the repository, so it works wherever the page is hosted -->
+<meta property="og:url" content="https://arena18.app/">
+<meta property="og:image" content="https://arena18.app/social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:image" content="https://arena18.app/social.jpg">
+<meta name="theme-color" content="#0B0C0A">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@900&family=Big+Shoulders+Stencil+Display:wght@900&family=Geist:wght@400..700&family=JetBrains+Mono:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the page is read like a session on a chart. A live trade plays behind a left-set headline; each
+   section after it is a panel of the desk, named as the app names its pages; one accent, losses in calm grey. */
+:root {
+  /* After hours: ink, lamp amber, a soft serif */
+  --bg: #0d0f14; --bg-2: #141720; --bg-3: #1c202b; --line: #272c39;
+  --text: #ece7dc; --muted: #9c988e;
+  --accent: #f0b35a; --accent-ink: #1b1305;
+  --gain: #7fd1a6; --loss: #e5776b; --calm: #7d8392;
+  --candle-up: #ece7dc; --candle-up-border: #ece7dc; --candle-down: #0d0f14; --candle-down-border: #8b90a0;
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-body: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --display-weight: 500; --display-track: -0.025em; --display-lead: 1.03; --display-case: none; --display-scale: 1;
+  --display-var: "SOFT" 100; --em-style: italic;
+  --radius: 14px; --radius-s: 8px;
+  color-scheme: dark;
+}
+:root[data-vibe="term"] {
+  /* Terminal: a desk terminal, phosphor amber, square corners */
+  --bg: #050504; --bg-2: #0d0c09; --bg-3: #15130e; --line: #2c2718;
+  --text: #f3e9d2; --muted: #a09378;
+  --accent: #ff9f1a; --accent-ink: #000000;
+  --gain: #39d98a; --loss: #ff5c5c; --calm: #7c7565;
+  --candle-up: #f3e9d2; --candle-up-border: #f3e9d2; --candle-down: #050504; --candle-down-border: #a09378;
+  --font-display: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --display-weight: 800; --display-track: -0.04em; --display-lead: 1.06; --display-case: uppercase; --display-scale: 0.72;
+  --display-var: normal; --em-style: normal;
+  --radius: 0px; --radius-s: 0px;
+  color-scheme: dark;
+}
+
+:root[data-vibe="arena"] {
+  /* Arena 18: stencil letters, volt on black, a scoreboard's bulbs. One accent: a gain is the accent too */
+  --bg: #0B0C0A; --bg-2: #121410; --bg-3: #191C16; --line: #2B3023;
+  --text: #F4F3EC; --muted: #A3A796;
+  --accent: #C8FF00; --accent-ink: #0B0C0A;
+  --gain: #C8FF00; --loss: #FF5A4D; --calm: #7F8474;
+  --candle-up: #F4F3EC; --candle-up-border: #F4F3EC; --candle-down: #0B0C0A; --candle-down-border: #8D917F;
+  --font-display: "Big Shoulders Stencil Display", "Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
+  --font-head: "Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --display-weight: 900; --display-track: 0.005em; --display-lead: 0.92; --display-case: uppercase; --display-scale: 1.3;
+  --display-var: normal; --em-style: normal;
+  --radius: 4px; --radius-s: 3px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font-body); -webkit-font-smoothing: antialiased; overflow-x: hidden; transition: background-color .4s, color .4s; }
+a { color: inherit; }
+img { max-width: 100%; display: block; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+h1, h2, .display { font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: var(--display-track); line-height: var(--display-lead); text-transform: var(--display-case); font-variation-settings: var(--display-var); text-wrap: balance; margin: 0; }
+h1 em, h2 em { font-style: var(--em-style); color: var(--accent); }
+h1 { font-size: calc(clamp(40px, 6.4vw, 88px) * var(--display-scale)); }
+h2 { font-size: calc(clamp(30px, 4.2vw, 54px) * var(--display-scale)); }
+h3 { font: 600 18px/1.3 var(--font-body); letter-spacing: -0.01em; margin: 0; }
+p { margin: 0; }
+.lede { font-size: clamp(17px, 1.55vw, 20px); line-height: 1.55; color: var(--muted); max-width: 54ch; }
+.lede strong { color: var(--text); font-weight: 500; }
+
+/* The app's order tag, as a section's name */
+.tag { display: inline-flex; align-items: center; gap: 10px; font: 500 11px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.tag::before { content: ""; width: 28px; border-top: 1px dashed currentColor; }
+.tag b { font-weight: 500; border: 1px solid currentColor; border-radius: var(--radius-s); padding: 5px 8px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 22px; border-radius: var(--radius-s); font: 600 15px/1 var(--font-body); text-decoration: none; border: 1px solid var(--line); background: transparent; cursor: pointer; transition: transform .15s, background-color .15s, border-color .15s; }
+.btn:hover { border-color: var(--muted); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.small { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.btn kbd { font: 500 11px var(--font-mono); opacity: .7; }
+
+/* Nav */
+.nav { position: sticky; top: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.brand { font: 600 17px/1 var(--font-mono); letter-spacing: -0.03em; text-decoration: none; display: inline-flex; align-items: center; gap: 9px; }
+.brand i { width: 9px; height: 18px; border: 1.5px solid var(--text); background: var(--candle-up); position: relative; display: inline-block; }
+.brand i::before { content: ""; position: absolute; left: 50%; top: -5px; bottom: -5px; border-left: 1.5px solid var(--text); transform: translateX(-50%); z-index: -1; }
+.nav nav { display: flex; gap: 22px; font-size: 14px; margin-right: auto; }
+.nav nav a { color: var(--muted); text-decoration: none; }
+.nav nav a:hover { color: var(--text); }
+.nav .right { display: flex; gap: 10px; align-items: center; }
+
+/* Hero */
+.hero { position: relative; border-bottom: 1px solid var(--line); overflow: hidden; }
+#heroChart { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: linear-gradient(90deg, transparent 46%, rgba(0,0,0,.1) 56%, #000 74%); mask-image: linear-gradient(90deg, transparent 46%, rgba(0,0,0,.1) 56%, #000 74%); }
+.hero-copy { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 26px; align-items: flex-start; padding: 104px 0 132px; max-width: 640px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.fine { font-size: 13px; color: var(--muted); }
+.hero-badge { position: absolute; z-index: 2; top: 18px; right: 24px; display: flex; gap: 10px; align-items: center; font: 500 11px/1 var(--font-mono); color: var(--muted); letter-spacing: .04em; }
+.hero-badge span { border: 1px solid var(--accent); color: var(--accent); padding: 4px 7px; border-radius: var(--radius-s); }
+.jchip { position: absolute; z-index: 3; right: 110px; bottom: 108px; display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 16px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 18px 50px -18px rgba(0,0,0,.55); font-size: 14px; opacity: 0; transform: translateY(14px); transition: opacity .45s, transform .45s cubic-bezier(.2,.8,.2,1); }
+.jchip.show { opacity: 1; transform: none; }
+.jchip .q { color: var(--muted); }
+.jchip .ans { display: flex; gap: 6px; }
+.jchip .ans span { font: 500 12px/1 var(--font-mono); padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--muted); transition: all .25s; }
+.jchip.yes .ans .y { background: var(--text); color: var(--bg); border-color: var(--text); }
+.jchip .log { font: 500 12px/1 var(--font-mono); color: var(--muted); min-width: 96px; }
+.jchip .log b { font-weight: 600; }
+
+/* Facts */
+.facts { border-bottom: 1px solid var(--line); }
+.facts .wrap { display: grid; grid-template-columns: repeat(4, 1fr); }
+.fact { padding: 22px 20px 22px 0; display: flex; flex-direction: column; gap: 4px; }
+.fact + .fact { padding-left: 20px; border-left: 1px solid var(--line); }
+.fact b { font: 600 22px/1.1 var(--font-mono); letter-spacing: -0.03em; }
+.fact span { font-size: 13px; color: var(--muted); }
+
+section.block { padding: 112px 0 0; }
+.split { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; }
+.split.flip { grid-template-columns: 7fr 5fr; }
+.split.flip .copy { order: 2; }
+.copy { display: flex; flex-direction: column; gap: 20px; align-items: flex-start; min-width: 0; }
+.copy p { color: var(--muted); max-width: 46ch; }
+.points { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 12px; }
+.points li { display: grid; grid-template-columns: 18px 1fr; gap: 12px; color: var(--muted); font-size: 15px; }
+.points li::before { content: ""; width: 7px; height: 7px; margin-top: 9px; background: var(--accent); border-radius: 50%; }
+.points li b { color: var(--text); font-weight: 500; }
+.panel { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+
+/* Three steps */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); margin-top: 48px; }
+.step { padding: 28px 28px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.step + .step { padding-left: 28px; border-left: 1px solid var(--line); }
+.step .n { font: 500 12px/1 var(--font-mono); color: var(--accent); letter-spacing: .08em; }
+.step p { color: var(--muted); font-size: 15px; }
+
+/* Prop simulator */
+.sim { padding: 22px; display: flex; flex-direction: column; gap: 16px; position: relative; }
+.sim-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font: 500 12px/1.3 var(--font-mono); color: var(--muted); }
+.sim-head b { color: var(--text); font-weight: 500; }
+.sim svg { width: 100%; height: auto; display: block; overflow: visible; }
+.sim .eq { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.sim .floor { fill: none; stroke: var(--loss); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.sim .target { stroke: var(--gain); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.sim .zero { stroke: var(--line); }
+.sim text { font: 500 11px var(--font-mono); fill: var(--muted); }
+.sim .dot { fill: var(--bg-2); stroke: var(--text); stroke-width: 2; }
+.pips { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+.pip { font: 500 10.5px/1 var(--font-mono); text-align: center; padding: 8px 0; border-radius: var(--radius-s); border: 1px solid var(--line); color: var(--gain); white-space: nowrap; overflow: hidden; }
+.pip.l { color: var(--calm); }
+.stamp { position: absolute; left: 12%; top: 86px; font: 700 15px/1 var(--font-mono); letter-spacing: .14em; color: var(--gain); border: 2px solid var(--gain); padding: 9px 12px; border-radius: var(--radius-s); transform: rotate(-5deg); background: var(--bg-2); }
+.play .eq { stroke-dasharray: 1; animation: draw 2.6s cubic-bezier(.5,0,.3,1) both; }
+.play .pip { animation: rise .4s both; animation-delay: calc(var(--i) * .24s + .2s); }
+.play .stamp { animation: stamp .5s cubic-bezier(.2,1.6,.4,1) 2.7s both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes stamp { from { opacity: 0; transform: rotate(-5deg) scale(1.7); } }
+
+/* Journal calendar */
+.cal { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.cal-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.cal-grid .dow { font: 500 10.5px/1 var(--font-mono); color: var(--muted); letter-spacing: .08em; padding-bottom: 2px; }
+.day { aspect-ratio: 1.45; border: 1px solid var(--line); border-radius: var(--radius-s); padding: 8px; display: flex; flex-direction: column; justify-content: space-between; font: 500 11px/1 var(--font-mono); color: var(--muted); min-width: 0; }
+.day b { font-size: 14px; font-weight: 600; }
+.day.w { background: color-mix(in srgb, var(--gain) 13%, transparent); border-color: color-mix(in srgb, var(--gain) 35%, var(--line)); }
+.day.w b { color: var(--gain); }
+.day.g { background: color-mix(in srgb, var(--calm) 12%, transparent); }
+.day.g b { color: var(--calm); }
+.day.x { border-color: var(--loss); box-shadow: inset 0 0 0 1px var(--loss); }
+.day.x b { color: var(--loss); }
+.cal-foot { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: space-between; font: 500 12px/1.4 var(--font-mono); color: var(--muted); }
+.cal-foot b { color: var(--text); font-weight: 600; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.key i { width: 9px; height: 9px; border-radius: 2px; background: var(--calm); display: inline-block; }
+.key i.r { background: none; border: 1.5px solid var(--loss); }
+.play .day { animation: rise .35s both; animation-delay: calc(var(--i) * .045s); }
+.quote { font-family: var(--font-display); font-weight: var(--display-weight); font-variation-settings: var(--display-var); letter-spacing: var(--display-track); text-transform: var(--display-case); font-size: calc(clamp(22px, 2.4vw, 30px) * var(--display-scale)); line-height: 1.18; color: var(--text) !important; }
+.quote em { font-style: var(--em-style); color: var(--calm); }
+
+/* Accounts and copy */
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 48px; }
+.duo .panel { padding: 28px; display: flex; flex-direction: column; gap: 18px; }
+.duo p { color: var(--muted); font-size: 15px; max-width: 44ch; }
+.clear { display: flex; align-items: center; gap: 16px; padding: 18px 0 4px; }
+.clear svg { flex: none; }
+.clear .ring { fill: none; stroke: var(--gain); stroke-width: 3; stroke-linecap: round; }
+.clear b { font-family: var(--font-display); font-weight: var(--display-weight); font-variation-settings: var(--display-var); text-transform: var(--display-case); letter-spacing: var(--display-track); font-size: calc(34px * var(--display-scale)); line-height: 1; display: block; }
+.clear span { font: 500 12px var(--font-mono); color: var(--muted); }
+.accts { display: flex; flex-wrap: wrap; gap: 8px; }
+.acct { font: 500 12px/1 var(--font-mono); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 9px 11px; display: inline-flex; gap: 8px; align-items: center; color: var(--muted); }
+.acct::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--gain); }
+.play .ring { stroke-dasharray: 1; animation: draw .9s ease both; }
+.play .acct { animation: rise .4s both; animation-delay: calc(var(--i) * .15s + .5s); }
+.fan { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0; padding: 10px 0 0; }
+.fan .node { font: 500 12px/1.35 var(--font-mono); border: 1px solid var(--line); border-radius: var(--radius-s); padding: 10px 12px; background: var(--bg); min-width: 132px; }
+.fan .node b { display: block; font-weight: 600; color: var(--text); }
+.fan .node span { color: var(--muted); }
+.fan .node.lead { border-color: var(--accent); }
+.fan .to { display: grid; gap: 10px; }
+.fan svg { width: 100%; height: 130px; }
+.fan path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 5; }
+.play .fan path { animation: flow 1.1s linear infinite; }
+.play .fan .to .node { animation: rise .4s both; animation-delay: calc(var(--i) * .2s + .5s); }
+@keyframes flow { to { stroke-dashoffset: -18; } }
+
+/* Share */
+.share { display: grid; grid-template-columns: 6fr 6fr; gap: 56px; align-items: center; }
+.cards { position: relative; height: 300px; }
+.card { position: absolute; left: 50%; top: 50%; width: 250px; aspect-ratio: 4 / 3; margin: -94px 0 0 -125px; background: #fbfbf8; color: #15171b; border: 1px solid #d6d6ce; border-radius: 8px; box-shadow: 0 24px 50px -24px rgba(0,0,0,.6); padding: 12px; display: flex; flex-direction: column; gap: 8px; transform: translate(var(--x), var(--y)) rotate(var(--r)); }
+.card .hd { display: flex; justify-content: space-between; font: 600 10px/1 var(--font-mono); }
+.card .hd span { border: 1px solid #15171b; border-radius: 4px; padding: 3px 5px; }
+.card .hd small { font: 500 10px var(--font-mono); color: #777; }
+.card svg { flex: 1; width: 100%; }
+.card.c1 { --x: -150px; --y: 12px; --r: -8deg; }
+.card.c2 { --x: 0px; --y: -12px; --r: 1deg; z-index: 2; }
+.card.c3 { --x: 150px; --y: 14px; --r: 7deg; z-index: 3; }
+.play .card { animation: deal .7s cubic-bezier(.2,.9,.2,1) both; animation-delay: calc(var(--i) * .14s); }
+@keyframes deal { from { transform: translate(0, 40px) rotate(0deg); opacity: 0; } }
+
+
+/* Pillars: the three things the app is */
+.pillars { border-bottom: 1px solid var(--line); }
+.pillars .wrap { display: grid; grid-template-columns: repeat(3, 1fr); }
+.pillar { padding: 24px 24px 24px 0; display: flex; flex-direction: column; gap: 7px; text-decoration: none; }
+.pillar + .pillar { padding-left: 24px; border-left: 1px solid var(--line); }
+.pillar .k { font: 500 11px/1 var(--font-mono); color: var(--accent); letter-spacing: .1em; }
+.pillar b { font: 600 19px/1.2 var(--font-body); letter-spacing: -0.01em; transition: color .15s; }
+.pillar span:last-child { font-size: 13.5px; color: var(--muted); }
+.pillar:hover b { color: var(--accent); }
+.factline { border-bottom: 1px solid var(--line); padding: 13px 0; font: 500 11.5px/1.6 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.factline .wrap { display: flex; flex-wrap: wrap; gap: 2px 26px; }
+.factline b { color: var(--text); font-weight: 500; }
+.sec-head { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: end; margin-top: 18px; }
+.sec-head p { color: var(--muted); max-width: 50ch; }
+.simtag { position: absolute; z-index: 2; left: 14px; top: 12px; font: 500 10.5px/1 var(--font-mono); letter-spacing: .08em; color: var(--accent); border: 1px solid var(--accent); padding: 5px 7px; border-radius: var(--radius-s); background: var(--bg-2); }
+.caution { margin-top: 18px; font-size: 13.5px; color: var(--muted); max-width: 78ch; }
+
+/* 01: trading from the chart */
+.deck { margin-top: 40px; display: grid; grid-template-columns: minmax(0, 1fr) 264px; position: relative; overflow: hidden; }
+.deck canvas { width: 100%; height: 440px; display: block; }
+.ticket { border-left: 1px solid var(--line); padding: 22px 20px; display: flex; flex-direction: column; gap: 16px; font: 500 11.5px/1.3 var(--font-mono); letter-spacing: .04em; }
+.ticket .row { display: flex; flex-direction: column; gap: 5px; color: var(--muted); text-transform: uppercase; }
+.ticket .row b { color: var(--text); font-weight: 600; font-size: 17px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-transform: none; }
+.ticket .row.big b { font-size: 34px; letter-spacing: -0.04em; line-height: 1; }
+.ticket .row small { font: inherit; color: var(--accent); text-transform: none; letter-spacing: 0; }
+.ticket .go { margin-top: auto; background: var(--gain); color: #04130b; text-align: center; padding: 13px 10px; font-weight: 700; font-size: 12.5px; border-radius: var(--radius-s); letter-spacing: .02em; }
+.ticket .go.done { background: transparent; color: var(--gain); box-shadow: inset 0 0 0 1px var(--gain); }
+
+/* 02: the replay */
+.replay { display: flex; flex-direction: column; position: relative; overflow: hidden; }
+.rp-head { display: flex; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); font: 500 11.5px/1.3 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rp-head b { color: var(--text); font-weight: 500; }
+.replay canvas { width: 100%; height: 300px; display: block; }
+.rp-bar { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--line); font: 500 11px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rp-btn { width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--text); font-size: 9px; }
+.rp-track { flex: 1; height: 3px; background: var(--line); position: relative; }
+.rp-track i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent); }
+.meter { padding: 14px 18px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; font: 500 11px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.meter .mrow { display: flex; justify-content: space-between; gap: 10px; }
+.meter b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mbar { height: 8px; background: var(--bg); border: 1px solid var(--line); position: relative; }
+.mbar i { position: absolute; left: 0; top: 0; bottom: 0; width: 40%; background: var(--text); transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.mbar u { position: absolute; top: -4px; bottom: -4px; left: 0; width: 2px; background: var(--loss); transition: left .5s cubic-bezier(.2,.8,.2,1); }
+.replay .pips { grid-template-columns: repeat(8, 1fr); padding: 0 18px 16px; }
+.replay .pip { opacity: .28; color: var(--muted); transition: opacity .3s, color .3s; }
+.replay .pip.on { opacity: 1; color: var(--gain); }
+.replay .pip.on.l { color: var(--calm); }
+.replay .stamp { left: auto; right: 20px; top: 62px; opacity: 0; }
+.replay .stamp.show { opacity: 1; animation: stamp .5s cubic-bezier(.2,1.6,.4,1) both; }
+
+/* 03: copying */
+.copydeck { margin-top: 40px; padding: 24px 26px 26px; }
+.cp-status { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font: 500 11.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cp-status i { width: 8px; height: 8px; border-radius: 50%; background: var(--gain); animation: blink 1.6s ease-in-out infinite; }
+.cp-status b { color: var(--text); font-weight: 500; }
+@keyframes blink { 50% { opacity: .3; } }
+.cp-grid { display: grid; grid-template-columns: minmax(0, 5fr) 110px minmax(0, 7fr); align-items: stretch; }
+.cp-lead { display: flex; align-items: center; }
+.cp-lead .acctcard { width: 100%; padding: 20px; gap: 10px; }
+.cp-wires { width: 100%; height: 100%; min-height: 240px; }
+.cp-wires path { fill: none; stroke: var(--line); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.cp-wires path.hot { stroke: var(--accent); stroke-dasharray: 4 5; animation: flow .7s linear infinite; }
+.cp-followers { display: grid; gap: 10px; }
+.acctcard { border: 1px solid var(--line); background: var(--bg); padding: 12px 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: baseline; font: 500 12px/1.3 var(--font-mono); border-radius: var(--radius-s); min-width: 0; transition: border-color .3s, box-shadow .35s; }
+.acctcard .who { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.acctcard .who b { color: var(--accent); font-weight: 500; }
+.acctcard .pos { font-size: 17px; font-weight: 600; color: var(--muted); letter-spacing: -0.01em; }
+.acctcard .pl { font-size: 15px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.acctcard .sub { grid-column: 1 / -1; font-size: 11px; color: var(--muted); min-height: 15px; }
+.acctcard.in { border-color: color-mix(in srgb, var(--gain) 45%, var(--line)); }
+.acctcard.in .pos { color: var(--text); }
+.acctcard.in .pl, .acctcard.won .pl { color: var(--gain); }
+.acctcard.lead { border-color: var(--accent); }
+.acctcard.lead .pos { font-size: 24px; }
+.acctcard.flash { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 38%, transparent); }
+
+/* The rest of the desk */
+.also { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 40px; }
+.also .panel { padding: 24px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+.also .panel > p { color: var(--muted); font-size: 14.5px; margin: auto 0 0; }
+.also .panel > p b { color: var(--text); font-weight: 500; }
+.also .cal-grid { gap: 4px; }
+.also .day { aspect-ratio: 1.25; padding: 5px; font-size: 9px; }
+.also .day b { font-size: 10.5px; }
+.also .cal-foot { font-size: 11px; }
+.also .cards { height: 190px; transform: scale(.62); }
+.also .card.c1 { --x: -108px; } .also .card.c3 { --x: 108px; }
+.also .clear { padding: 6px 0 0; }
+
+/* Indicators */
+.tape { margin-top: 112px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 18px 0; overflow: hidden; display: flex; gap: 0; }
+.tape-row { display: flex; gap: 34px; padding-right: 34px; flex: none; animation: tape 46s linear infinite; font: 500 13px/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.tape:hover .tape-row { animation-play-state: paused; }
+.tape-row b { color: var(--text); font-weight: 500; }
+@keyframes tape { to { transform: translateX(-100%); } }
+
+/* Real screenshots */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 32px 0 16px; }
+.tabs button { font: 500 13px/1 var(--font-mono); padding: 10px 14px; border-radius: var(--radius-s); border: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.shot { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #131315; box-shadow: 0 50px 110px -50px rgba(0,0,0,.7); }
+.shot img { width: 100%; height: auto; }
+.shot figcaption { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding: 12px 16px; border-top: 1px solid var(--line); background: var(--bg-2); }
+
+/* Firms */
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 40px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); }
+.way { padding: 24px; } .way + .way { border-left: 1px solid var(--line); }
+.way .k { font: 500 11px/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.way h3 { font-size: 18px; margin-top: 12px; }
+.way p { color: var(--muted); font-size: 14.5px; margin-top: 6px; }
+.board { margin-top: 36px; border-top: 1px solid var(--line); }
+.brow { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); font: 500 13px/1.3 var(--font-mono); color: var(--muted); }
+.brow.head { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; padding: 11px 0; }
+.brow h3 { font-size: 16px; color: var(--text); }
+.brow .yes { color: var(--gain); }
+.brow a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+.brow a:hover { color: var(--text); border-color: var(--muted); }
+.brow .go { justify-self: end; text-align: right; }
+.brow.ask { border-bottom-style: dashed; } .brow.ask h3 { color: var(--muted); font-weight: 500; }
+.code { font: 600 13px/1 var(--font-mono); border: 1px dashed var(--accent); color: var(--accent); padding: 9px 11px; border-radius: var(--radius-s); letter-spacing: .06em; }
+.play .brow { animation: rowin .45s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 55ms); }
+@keyframes rowin { from { opacity: 0; transform: translateY(8px); } }
+.aff-note { margin-top: 18px; font-size: 14px; color: var(--muted); max-width: 78ch; }
+
+/* Yours */
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 40px; border-top: 1px solid var(--line); }
+.trio div { padding: 26px 28px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.trio div + div { padding-left: 28px; border-left: 1px solid var(--line); }
+.trio p { color: var(--muted); font-size: 15px; }
+
+/* Install */
+.install { display: grid; grid-template-columns: 7fr 5fr; gap: 20px; margin-top: 40px; }
+.os { display: flex; gap: 6px; }
+.os button { font: 600 13px/1 var(--font-mono); padding: 11px 16px; border: 1px solid var(--line); border-radius: var(--radius-s); background: none; color: var(--muted); cursor: pointer; }
+.os button[aria-selected="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.how { list-style: none; counter-reset: n; margin: 0; padding: 26px 24px 28px; display: grid; gap: 24px; }
+.how li { counter-increment: n; position: relative; padding-left: 46px; min-width: 0; }
+.how li::before { content: counter(n); position: absolute; left: 0; top: -2px; width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--accent); color: var(--accent); font: 700 14px/1 var(--font-mono); }
+.how b { display: block; font-size: 17px; } .how li > span { color: var(--muted); font-size: 15px; } .how i { font-style: normal; color: var(--text); }
+.how .line { display: flex; align-items: stretch; gap: 8px; margin-top: 12px; }
+.how code { flex: 1; min-width: 0; padding: 13px 14px; background: var(--bg); border: 1px solid var(--line); color: var(--text); font: 13px/1.55 var(--font-mono); overflow-wrap: anywhere; user-select: all; }
+.does { margin: 0; padding-left: 18px; display: grid; gap: 12px; color: var(--muted); font-size: 15px; } .does li::marker { color: var(--accent); } .does .mono { color: var(--text); font-size: .93em; }
+.onphone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-top: 28px; padding: 22px 24px; border-color: var(--accent); } .onphone[hidden], .easy form[hidden] { display: none; }
+.onphone p { color: var(--muted); font-size: 15px; margin: 4px 0 0; }
+.term { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.term-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); font: 500 12px/1 var(--font-mono); color: var(--muted); }
+.term pre { margin: 0; padding: 20px 18px 22px; font: 14px/1.9 var(--font-mono); overflow-x: auto; min-height: 168px; }
+.term pre .p { color: var(--accent); user-select: none; }
+.term pre .o { color: var(--muted); }
+.caret { display: inline-block; width: 8px; height: 16px; background: var(--accent); vertical-align: -3px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.easy { padding: 26px; display: flex; flex-direction: column; gap: 14px; }
+.easy p { color: var(--muted); font-size: 15px; }
+.easy form { display: flex; flex-direction: column; gap: 10px; margin-top: auto; }
+.easy label { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+.easy input { min-height: 46px; border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 0 14px; font: 15px var(--font-body); }
+.easy .said { font-size: 13px; color: var(--muted); min-height: 1.4em; }
+/* Email signups (sent to Kit, the email service) */
+.signup { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.signup .row { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.signup .row input { flex: 1 1 220px; }
+.signup .row .btn { flex: 1 0 auto; }
+.signup input { flex: 1; min-width: 0; min-height: 48px; border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 0 14px; font: 15px var(--font-body); }
+.signup input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.signup input[aria-invalid="true"] { border-color: var(--accent); }
+.signup .said { font-size: 13px; color: var(--muted); margin: 0; min-height: 1.4em; }
+.signup .said[data-tone="good"] { color: var(--accent); }
+.signup .btn:disabled { opacity: .6; cursor: default; }
+.linkish { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--muted); font: 13px var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.onphone .signup { flex: 1 1 340px; }
+
+/* FAQ */
+.faq { margin-top: 32px; border-top: 1px solid var(--line); max-width: 820px; }
+details { border-bottom: 1px solid var(--line); padding: 20px 0; }
+summary { cursor: pointer; font-weight: 500; font-size: 17px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; font: 500 18px/1.2 var(--font-mono); color: var(--accent); }
+details[open] summary::after { content: "−"; }
+details p { color: var(--muted); margin-top: 10px; max-width: 68ch; }
+
+/* Close */
+.close { margin-top: 120px; border-top: 1px solid var(--line); padding: 96px 0; text-align: left; }
+.close .wrap { display: flex; flex-wrap: wrap; gap: 32px 56px; align-items: flex-end; justify-content: space-between; }
+footer { border-top: 1px solid var(--line); padding: 28px 0 120px; font-size: 13px; color: var(--muted); }
+footer p { max-width: 86ch; }
+footer p + p { margin-top: 8px; }
+
+/* Arena 18's brand: the stencil logo, bulbs, tiles for labels, heavy condensed capitals for anything pressed */
+.brand { font: 900 27px/0.8 var(--font-display); letter-spacing: 0.01em; text-transform: uppercase; color: var(--accent); gap: 0; align-items: stretch; }
+.brand span { padding: 0.1em 0 0.06em; }
+.brand b { font-weight: 900; margin-left: 0.14em; padding: 0.06em 0.09em 0.02em; border: 0.04em solid currentColor; border-radius: 0.035em; }
+.brand.big { font-size: clamp(72px, 12vw, 168px); }
+/* Always 18 of them, whatever the width */
+.bulbs { width: 100%; max-width: 396px; height: 8px; background: radial-gradient(circle, var(--accent) 0 3.4px, transparent 4px) 0 50% / calc(100% / 18) 8px repeat-x; }
+h3 { font: 900 23px/1.02 var(--font-head); letter-spacing: 0.02em; text-transform: uppercase; }
+.tag::before { width: 30px; border-top: 4px dotted currentColor; }
+.tag b { font: 900 15px/1 var(--font-head); letter-spacing: 0.08em; background: var(--accent); color: var(--accent-ink); border: 0; padding: 6px 9px 5px; }
+.btn { font: 900 18px/1 var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; }
+.btn.small { font-size: 15px; }
+.btn kbd { font: 500 11px var(--font-mono); letter-spacing: 0; }
+.pillar .k { align-self: flex-start; font: 900 26px/1 var(--font-head); letter-spacing: 0.02em; color: var(--accent-ink); background: var(--accent); padding: 5px 7px 3px; border-radius: var(--radius-s); margin-bottom: 4px; }
+.pillar b { font: 900 26px/1.02 var(--font-head); letter-spacing: 0.02em; text-transform: uppercase; }
+.factline b { font: 900 17px/1 var(--font-head); letter-spacing: 0.06em; color: var(--accent); }
+.step .n, .way .k { font: 900 15px/1 var(--font-head); letter-spacing: 0.1em; }
+.brow h3 { font-size: 19px; }
+.tape { background: var(--accent); border-color: var(--accent); }
+.tape-row { font: 900 20px/1 var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; color: #4A5D06; }
+.tape-row b { color: var(--accent-ink); font-weight: 900; }
+.stamp { font-family: var(--font-display); font-weight: 900; font-size: 24px; letter-spacing: 0.06em; }
+.how li::before { font: 900 19px/1 var(--font-head); background: var(--accent); color: var(--accent-ink); }
+.how b { font: 900 22px/1.05 var(--font-head); letter-spacing: 0.02em; text-transform: uppercase; }
+.tabs button, .os button { font: 900 16px/1 var(--font-head); letter-spacing: 0.06em; text-transform: uppercase; }
+.tabs button[aria-selected="true"], .os button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+summary { font: 900 22px/1.1 var(--font-head); letter-spacing: 0.02em; text-transform: uppercase; }
+.close { background: var(--accent); color: var(--accent-ink); border-top: 0; }
+.close-brand { flex: 0 0 100%; margin-bottom: 20px; }
+.close-brand > div { display: inline-flex; flex-direction: column; gap: 26px; max-width: 100%; }
+.close-brand .bulbs { max-width: none; height: 12px; background-size: calc(100% / 18) 12px; }
+.close .brand, .close h2 em { color: inherit; }
+.close .bulbs { background-image: radial-gradient(circle, var(--accent-ink) 0 5px, transparent 5.6px); }
+.close .btn { border-color: var(--accent-ink); color: var(--accent-ink); }
+.close .btn.primary { background: var(--accent-ink); color: var(--accent); }
+footer .brand { font-size: 22px; margin-bottom: 16px; }
+
+@media (max-width: 900px) {
+  .nav nav { display: none; }
+  .nav .right { margin-left: auto; }
+  .hero { display: flex; flex-direction: column; }
+  #heroChart { position: relative; inset: auto; order: 2; height: 380px; -webkit-mask-image: none; mask-image: none; border-top: 1px solid var(--line); }
+  .hero-copy { padding: 56px 0 40px; }
+  .hero-badge { top: auto; bottom: 350px; right: 16px; }
+  .jchip { right: 16px; left: 16px; bottom: 16px; justify-content: space-between; }
+  .jchip .log { display: none; }
+  .facts .wrap { grid-template-columns: 1fr 1fr; }
+  .fact:nth-child(3) { padding-left: 0; border-left: 0; }
+  .fact:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .split, .split.flip, .share, .install, .duo { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .split.flip .copy { order: 0; }
+  .steps, .trio { grid-template-columns: 1fr; }
+  .step + .step, .trio div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); margin-top: 24px; }
+  .ways { grid-template-columns: 1fr; } .way + .way { border-left: 0; border-top: 1px solid var(--line); }
+  .brow { grid-template-columns: 1fr 1fr; gap: 6px 16px; } .brow.head { display: none; }
+  .brow h3 { grid-column: 1 / -1; } .brow .go { grid-column: 1 / -1; justify-self: start; text-align: left; margin-top: 4px; }
+  section.block { padding-top: 80px; }
+  .cards { height: 260px; transform: scale(.78); }
+  .pips { grid-template-columns: repeat(5, 1fr); }
+  .hero .tag { font-size: 9.5px; letter-spacing: .03em; gap: 6px; } .hero .tag::before { width: 14px; }
+  .hero .tag b { font-size: 12.5px; letter-spacing: .05em; padding: 5px 7px 4px; } .hero-copy { max-width: 100%; min-width: 0; }
+  .brand.big { font-size: clamp(54px, 17vw, 120px); } .close { padding: 64px 0; }
+  .card.c1 { --x: -92px; } .card.c3 { --x: 92px; }
+  .pillars .wrap, .sec-head, .deck, .cp-grid, .also { grid-template-columns: minmax(0, 1fr); }
+  .pillar { padding: 18px 0; } .pillar + .pillar { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .sec-head { gap: 16px; }
+  .deck canvas { height: 320px; }
+  .ticket { border-left: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .ticket .go, .ticket .row.big { grid-column: 1 / -1; }
+  .cp-wires { display: none; } .cp-grid { gap: 10px; } .copydeck { padding: 18px; }
+  .replay canvas { height: 240px; } .rp-bar span:nth-child(2) { display: none; } .rp-track { min-width: 40px; } .replay .pip { font-size: 9px; padding: 6px 0; } .rp-head { flex-direction: column; gap: 4px; }
+  .brow { padding: 11px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .tape { flex-wrap: wrap; } .tape-row + .tape-row { display: none; } .tape-row { flex-wrap: wrap; white-space: normal; row-gap: 12px; }
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Arena 18"><span>Arena</span><b>18</b></a>
+    <nav aria-label="Sections">
+      <a href="#trade">Trade</a>
+      <a href="#backtest">Backtest</a>
+      <a href="#copy">Copy</a>
+      <a href="#firms">Firms</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="right">
+      <a class="btn small" href="https://github.com/arena-18/arena18">GitHub</a>
+      <a class="btn small primary" href="#install">Install free</a>
+    </div>
+  </div>
+</header>
+
+<main id="top" style="overflow-x: clip">
+
+<section class="hero" aria-label="Arena 18">
+  <canvas id="heroChart" role="img" aria-label="A simulated MNQ chart: a long position sized to a 200 dollar risk is placed, its stop moves to break-even, and the target is hit for 1.5R"></canvas>
+  <div class="hero-badge">MNQ · 5m <span>SIMULATED PRICES</span></div>
+  <div class="wrap">
+    <div class="hero-copy">
+      <span class="tag"><b>Free · open source · runs on your computer</b></span>
+      <h1>
+        A whole prop trading desk. <em>Free.</em>
+      </h1>
+      <div class="bulbs" aria-hidden="true"></div>
+      <p class="lede"><strong>Arena 18 is a free futures platform for prop traders.</strong> Trade from the chart, backtest your evaluation on real sessions, and copy every trade to all your accounts. No subscription and no sign-up.</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">Install free <kbd>2 min</kbd></a>
+        <a class="btn" href="#trade">See how it works</a>
+      </div>
+      <p class="fine">Built and used every day on a Mac. The Windows version is new. Works on simulated prices the moment it opens.</p>
+    </div>
+  </div>
+  <div class="jchip" id="jchip" aria-hidden="true">
+    <span class="q">Kept the plan?</span>
+    <span class="ans"><span class="y">Yes</span><span>No</span></span>
+    <span class="log" id="jlog"></span>
+  </div>
+</section>
+
+<nav class="pillars" aria-label="What it does">
+  <div class="wrap">
+    <a class="pillar" href="#trade"><span class="k">01</span><b>Trade from the chart</b><span>Drop a box. It sizes the order to your risk.</span></a>
+    <a class="pillar" href="#backtest"><span class="k">02</span><b>Backtest the evaluation</b><span>Replay real sessions under your firm's rules.</span></a>
+    <a class="pillar" href="#copy"><span class="k">03</span><b>Copy to every account</b><span>One trade, every account, each at its size.</span></a>
+  </div>
+</nav>
+<div class="factline"><div class="wrap"><span><b>$0</b> no subscription</span><span><b>15</b> futures markets</span><span><b>Any</b> prop firm</span><span><b>Local</b> runs on your computer</span></div></div>
+
+<section class="block" id="trade">
+  <div class="wrap">
+    <span class="tag"><b>01 · Trade from the chart</b></span>
+    <div class="sec-head">
+      <h2>Your risk <em>is the order.</em></h2>
+      <p>Put the stop where the chart says it belongs. The size changes so the loss stays what you chose, and the order goes in from the box. No ticket to fill in, no sums.</p>
+    </div>
+    <div class="panel deck">
+      <span class="simtag">MNQ · 5m · SIMULATED</span>
+      <canvas id="tradeDemo" role="img" aria-label="A position box on a chart. As its stop is dragged further away the order shrinks from 5 contracts to 2, and as it is dragged back it grows to 4, the dollars at risk never passing 200. Then the order is placed from the box."></canvas>
+      <div class="ticket" aria-hidden="true">
+        <div class="row"><span>You risk a trade</span><b>$200</b><small>set once</small></div>
+        <div class="row big"><span>So this order is</span><b id="tkQty">5 MNQ</b></div>
+        <div class="row"><span>Stop</span><b id="tkStop">20.00 pts</b></div>
+        <div class="row"><span>If it's hit</span><b id="tkCost">−$200</b></div>
+        <div class="row"><span>Target · 1.5R</span><b id="tkTarget">+$300</b></div>
+        <div class="go" id="tkGo">Buy 5 MNQ</div>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="step"><span class="n">DROP THE BOX</span><h3>Sized to your risk</h3><p>Long or Short drops a position box. Contracts are worked out so the stop costs what you chose to risk.</p></div>
+      <div class="step"><span class="n">MANAGE ON THE CHART</span><h3>Drag the lines</h3><p>Stop and target are lines you drag. Break-even, a trail and scaling out are one press. They keep working with the page closed.</p></div>
+      <div class="step"><span class="n">ONE CLICK, IF YOU WANT</span><h3>Market, limit or stop</h3><p>Place from the box, or switch on one-click and Long and Short go in at market. Every live order asks first unless you tell it not to.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="backtest">
+  <div class="wrap">
+    <span class="tag"><b>02 · Backtest the evaluation</b></span>
+    <div class="split" style="margin-top:18px">
+      <div class="copy">
+        <h2>Fail it here. <em>It's free here.</em></h2>
+        <p>Replay past sessions candle by candle on a prop account run through its firm's own rules. Trade it with the same clicks as live. It ends the way the real one does: passed, failed or paid.</p>
+        <ul class="points">
+          <li><span><b>Real sessions, real rules.</b> The floor, daily limits, consistency and payouts for six firms' 50K plans. Any other firm: type its rules in once.</span></li>
+          <li><span><b>Honest mode.</b> The date stays hidden and you can't rewind past one candle.</span></li>
+          <li><span><b>The whole business.</b> Each pass and payout can buy another evaluation, so you see the accounts, fees and payouts add up.</span></li>
+        </ul>
+        <a class="btn primary" href="#install">Install free</a>
+      </div>
+      <div class="panel replay">
+        <div class="rp-head"><span><b>50K evaluation</b> · simulated</span><span id="rpDay">Morning 1 of 8 · Mon · 09:00 ET</span></div>
+        <canvas id="replayDemo" role="img" aria-label="Eight mornings of a simulated 50K evaluation replayed one after another. Each plays its candles forward, takes one trade and ends at its target or its stop; the balance climbs from 50,000 to the 53,000 target while the floor trails up and locks, and the evaluation is passed."></canvas>
+        <div class="rp-bar" aria-hidden="true"><span class="rp-btn">▶</span><span>10 min/s</span><div class="rp-track"><i id="rpTrack"></i></div><span>Honest mode · date hidden</span></div>
+        <div class="meter" aria-hidden="true">
+          <div class="mrow"><span>Floor <b id="rpFloor">$48,000</b></span><span>Balance <b id="rpBal">$50,000</b></span><span>Target <b>$53,000</b></span></div>
+          <div class="mbar"><i id="rpFill"></i><u id="rpMark"></u></div>
+        </div>
+        <div class="pips" id="pips" aria-hidden="true"></div>
+        <div class="stamp" id="rpStamp">PASSED</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="copy">
+  <div class="wrap">
+    <span class="tag"><b>03 · Copy to every account</b></span>
+    <div class="sec-head">
+      <h2>One trade. <em>Every account.</em></h2>
+      <p>Pick a leader. Every order it takes is copied to your other accounts, each at its own size, with its stop and target. Copy traders usually cost a monthly fee. This one is part of the app.</p>
+    </div>
+    <div class="panel copydeck" id="copyDemo" aria-label="One long order on the leader account is copied to four follower accounts at their own sizes. The stop moves to break-even on all of them, and when the leader's target is hit every account closes.">
+      <div class="cp-status"><i></i><span id="cpStatus">Copying · <b>waiting for the leader</b></span></div>
+      <div class="cp-grid">
+        <div class="cp-lead"><div class="acctcard lead" id="cpL"><div class="who"><span>Account 1</span><b>Leader</b></div><span class="pos">FLAT</span><span class="pl"></span><span class="sub">You trade this one, here or in your broker's platform</span></div></div>
+        <svg class="cp-wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C 55 50, 45 12.5, 100 12.5"/><path d="M0 50 C 55 50, 45 37.5, 100 37.5"/><path d="M0 50 C 55 50, 45 62.5, 100 62.5"/><path d="M0 50 C 55 50, 45 87.5, 100 87.5"/></svg>
+        <div class="cp-followers">
+          <div class="acctcard" id="cpF0"><div class="who"><span>Account 2</span><span>×1</span></div><span class="pos">FLAT</span><span class="pl"></span><span class="sub"></span></div>
+          <div class="acctcard" id="cpF1"><div class="who"><span>Account 3</span><span>×2</span></div><span class="pos">FLAT</span><span class="pl"></span><span class="sub"></span></div>
+          <div class="acctcard" id="cpF2"><div class="who"><span>Account 4</span><span>×0.5</span></div><span class="pos">FLAT</span><span class="pl"></span><span class="sub"></span></div>
+          <div class="acctcard" id="cpF3"><div class="who"><span>Account 5</span><span>×1 · max 2</span></div><span class="pos">FLAT</span><span class="pl"></span><span class="sub"></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="steps">
+      <div class="step"><span class="n">EACH AT ITS OWN SIZE</span><h3>Its own risk and a max</h3><p>Give each account its own dollar risk. A follower takes the leader's trade sized to it, never more than the max you set for that account.</p></div>
+      <div class="step"><span class="n">THE WHOLE TRADE</span><h3>Stops, targets and moves</h3><p>Entries, stops and targets are copied, and so is every move. Close the leader and the followers close with it.</p></div>
+      <div class="step"><span class="n">FROM ANYWHERE</span><h3>Trade the leader your way</h3><p>Place the trade here or in your broker's own platform. The copier runs on your computer, with the page open or closed.</p></div>
+    </div>
+    <p class="caution">Simulated example. Firms set their own rules on copying between accounts and across firms. Check yours before you switch it on.</p>
+  </div>
+</section>
+
+<section class="block" id="more">
+  <div class="wrap">
+    <span class="tag"><b>Also on the desk</b></span>
+    <h2 style="margin-top:18px; max-width: 20ch">And everything <em>around the trade.</em></h2>
+    <div class="also">
+      <div class="panel cal" id="journal" data-play>
+        <span class="tag"><b>Journal</b></span>
+        <div class="cal-grid" id="cal"></div>
+      <div class="cal-foot"><span id="calTotal"></span><span><span class="key"><i></i>loss by the plan</span> &nbsp; <span class="key"><i class="r"></i>broke the plan</span></span></div>
+        <p><b>A loss taken by the plan is grey, not red.</b> Every trade lands here by itself, in R, with one question: kept the plan?</p>
+      </div>
+      <div class="panel" data-play>
+        <span class="tag"><b>Accounts</b></span>
+        <div class="clear">
+          <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle class="ring" cx="28" cy="28" r="24" pathLength="1" transform="rotate(-90 28 28)"/><path class="ring" d="M18 29l7 7 14-15" pathLength="1"/></svg>
+          <div><b>All clear</b><span>Nothing open. Safe to walk away.</span></div>
+        </div>
+        <div class="accts"><span class="acct" style="--i:0">Account 1 · flat</span><span class="acct" style="--i:1">Account 2 · flat</span><span class="acct" style="--i:2">Account 3 · flat</span></div>
+        <p><b>One answer before you close the laptop.</b> Is anything open that shouldn't be, and how many full losses can each account still take?</p>
+      </div>
+      <div class="panel">
+        <span class="tag"><b>Share</b></span>
+        <div class="cards" data-play aria-hidden="true">
+      <div class="card c1" style="--i:0"><div class="hd"><span>4H</span><small>context</small></div><svg viewBox="0 0 220 110" id="mini1"></svg></div>
+      <div class="card c2" style="--i:1"><div class="hd"><span>15m</span><small>setup</small></div><svg viewBox="0 0 220 110" id="mini2"></svg></div>
+      <div class="card c3" style="--i:2"><div class="hd"><span>1m</span><small>+1.5R</small></div><svg viewBox="0 0 220 110" id="mini3"></svg></div>
+    </div>
+        <p><b>Your trade, ready to post.</b> Clean cards from any journal entry, or a short video with your voice over it. Nothing is uploaded.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="tape" aria-label="Indicators included">
+  <div class="tape-row"><span>INDICATORS INCLUDED</span><b>Boom°</b><b>7h°</b><b>AutoOTE+</b><b>IFVG</b><b>LRLR</b><b>PSwingPlus</b><b>TZoneIN+</b><b>VShapeS+</b><b>LIT Framework</b><b>ICT Setup Builder</b><b>Session volume profiles</b><b>VWAP</b><b>Day map</b><b>Relevant swings</b><span>FREE SCRIPTS, PORTED WITH CREDIT TO THEIR AUTHORS</span></div>
+  <div class="tape-row" aria-hidden="true"><span>INDICATORS INCLUDED</span><b>Boom°</b><b>7h°</b><b>AutoOTE+</b><b>IFVG</b><b>LRLR</b><b>PSwingPlus</b><b>TZoneIN+</b><b>VShapeS+</b><b>LIT Framework</b><b>ICT Setup Builder</b><b>Session volume profiles</b><b>VWAP</b><b>Day map</b><b>Relevant swings</b><span>FREE SCRIPTS, PORTED WITH CREDIT TO THEIR AUTHORS</span></div>
+</div>
+
+<section class="block" id="app">
+  <div class="wrap">
+    <span class="tag"><b>Screenshots</b></span>
+    <h2 style="margin-top:18px">No mock-ups from here down.</h2>
+    <div class="tabs" role="tablist" aria-label="Pages of the app">
+      <button role="tab" aria-selected="true" data-shot="trade" data-cap="Trade. Long drops a box sized to your risk. Drag its lines, then place.">Trade</button>
+      <button role="tab" aria-selected="false" data-shot="backtest" data-cap="Backtest. A New York morning replayed on a prop account, its floor and target beside it.">Backtest</button>
+      <button role="tab" aria-selected="false" data-shot="journal" data-cap="Journal. Trades by day in R, each asking one question.">Journal</button>
+      <button role="tab" aria-selected="false" data-shot="accounts" data-cap="Accounts. All clear, and how many losses each account can take.">Accounts</button>
+    </div>
+    <figure class="shot" style="margin:0">
+      <img id="shotImg" src="shots/trade.jpg" width="2880" height="1720" alt="The Trade page of Arena 18">
+      <figcaption><span id="shotCap">Trade. Long drops a box sized to your risk. Drag its lines, then place.</span><span class="mono">Simulated prices</span></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="block" id="firms">
+  <div class="wrap">
+    <span class="tag"><b>Prop firms</b></span>
+    <h2 style="margin-top:18px; max-width: 18ch">Bring whatever firm <em>you trade.</em></h2>
+    <p class="lede2" style="margin-top:16px; max-width: 62ch; color: var(--muted)">Arena 18 isn't tied to a firm. Practise for any of them, and go live where your firm's platform allows it.</p>
+    <div class="ways">
+      <div class="way"><span class="k">01 · Any firm</span><h3>Practise and journal</h3><p>Backtests, paper trading and the journal need no connection. If your firm's rules aren't built in, you type them in once.</p></div>
+      <div class="way"><span class="k">02 · Topstep</span><h3>Live with your own key</h3><p>TopstepX accounts connect with your own ProjectX API key. It stays in a file on your computer.</p></div>
+      <div class="way"><span class="k">03 · Tradovate accounts</span><h3>Live through Tradovate's sign-in</h3><p>You sign in on Tradovate's own page. It isn't an official Tradovate connection, so check your firm's rules first.</p></div>
+    </div>
+    <div class="board" data-play>
+      <div class="brow head"><span>Firm</span><span>Platform</span><span>Rules in the backtest</span><span class="go">Get an account</span></div>
+      <div class="brow" style="--i:0"><h3>Blue Guardian</h3><span>Tradovate</span><span>Type its rules in</span><span class="go"><a class="plain" href="https://blueguardian.com" target="_blank" rel="noopener">blueguardian.com ↗</a></span></div>
+      <div class="brow" style="--i:1"><h3>Bulenox</h3><span>Rithmic</span><span>Type its rules in</span><span class="go"><a class="plain" href="https://bulenox.com" target="_blank" rel="noopener">bulenox.com ↗</a></span></div>
+      <div class="brow" style="--i:2"><h3>FundedNext Futures</h3><span>Tradovate</span><span class="yes">✓ 50K plans</span><span class="go"><a class="plain" href="https://fundednext.com/futures" target="_blank" rel="noopener">fundednext.com ↗</a></span></div>
+      <div class="brow nocode" style="--i:3"><h3>Lucid Trading</h3><span>Tradovate · Rithmic</span><span class="yes">✓ 50K plans</span><span class="go"><a class="plain" href="https://lucidtrading.com" target="_blank" rel="noopener">lucidtrading.com ↗</a></span></div>
+      <div class="brow" style="--i:4"><h3>My Funded Futures</h3><span>Tradovate</span><span>Type its rules in</span><span class="go"><a class="plain" href="https://myfundedfutures.com" target="_blank" rel="noopener">myfundedfutures.com ↗</a></span></div>
+      <div class="brow" style="--i:5"><h3>Take Profit Trader</h3><span>Tradovate · Rithmic</span><span class="yes">✓ 50K plans</span><span class="go"><a class="plain" href="https://takeprofittrader.com" target="_blank" rel="noopener">takeprofittrader.com ↗</a></span></div>
+      <div class="brow" style="--i:6"><h3>Top One Futures</h3><span>Tradovate</span><span>Type its rules in</span><span class="go"><a class="plain" href="https://toponefutures.com" target="_blank" rel="noopener">toponefutures.com ↗</a></span></div>
+      <div class="brow" style="--i:7"><h3>Topstep</h3><span>TopstepX</span><span class="yes">✓ 50K plans</span><span class="go"><a class="plain" href="https://www.topstep.com" target="_blank" rel="noopener">topstep.com ↗</a></span></div>
+      <div class="brow" style="--i:8"><h3>Tradeday</h3><span>Tradovate · Rithmic</span><span class="yes">✓ 50K plans</span><span class="go"><a class="plain" href="https://www.tradeday.com" target="_blank" rel="noopener">tradeday.com ↗</a></span></div>
+      <div class="brow" style="--i:9"><h3>Tradeify</h3><span>Tradovate · Rithmic</span><span class="yes">✓ 50K plans</span><span class="go"><a class="plain" href="https://tradeify.co" target="_blank" rel="noopener">tradeify.co ↗</a></span></div>
+      <div class="brow ask nocode" style="--i:10"><h3>Your firm isn't here?</h3><span>Any platform</span><span>Type its rules in</span><span class="go">Any firm, any account size</span></div>
+    </div>
+    <p class="aff-note"><span class="today">Arena 18 is not affiliated with any firm. These are plain links. Platforms are as each firm's help pages listed them in December 2026.</span></p>
+  </div>
+</section>
+
+<section class="block">
+  <div class="wrap">
+    <span class="tag"><b>Yours</b></span>
+    <h2 style="margin-top:18px">It runs on your computer. <em>That's the whole cloud.</em></h2>
+    <div class="trio">
+      <div><h3>Your data stays put</h3><p>Keys live in a file on your machine and trades in a folder beside the app. Your keys and trades go nowhere but the broker you connect. The app itself only fetches a news calendar and checks GitHub for a newer version.</p></div>
+      <div><h3>Live when you want it</h3><p>Paste your own ProjectX key for live prices. Until then everything runs on clearly labelled simulated prices, and nothing new is sent to a real account.</p></div>
+      <div><h3>Real orders, carefully</h3><p>Real orders are refused until you switch live trading on yourself. Moves that add risk always ask first.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="install">
+  <div class="wrap">
+    <span class="tag"><b>Install</b></span>
+    <h2 style="margin-top:18px">One line. <em>Then you're in.</em></h2>
+    <div class="panel onphone" id="onPhone" hidden>
+      <div><h3>It installs on a computer</h3><p>You're on a phone. We'll email you the link to open on your Mac or PC.</p></div>
+      <form class="signup" id="sendForm" novalidate>
+        <span class="row"><input id="sendEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Your email" required><button class="btn primary" type="submit">Send it to my computer</button></span>
+        <p class="said" id="sendSaid" role="status">One email with the link. Unsubscribe any time.</p>
+        <button class="linkish" id="sendBtn" type="button">Or share this page another way</button>
+      </form>
+    </div>
+    <div class="install">
+      <div class="panel term">
+        <div class="term-bar">
+          <div class="os" role="tablist" aria-label="Your computer">
+            <button type="button" role="tab" id="osMac" aria-selected="true" aria-controls="how">Mac</button>
+            <button type="button" role="tab" id="osWin" aria-selected="false" aria-controls="how">Windows</button>
+          </div>
+        </div>
+        <ol class="how" id="how">
+          <li><b id="how1">Open Terminal</b><span id="how1s">Press ⌘ and Space, type <i>Terminal</i>, press Return.</span></li>
+          <li><b>Paste this line and press <span id="key">Return</span></b>
+            <span class="line"><code id="term" aria-label="Install command"></code><button class="btn small primary" id="copyBtn" type="button">Copy</button></span></li>
+          <li><b>Wait about a minute</b><span>It opens in your browser by itself. After that, open <i>Arena 18</i> from <span id="where">your Applications</span>.</span></li>
+        </ol>
+      </div>
+      <div class="panel easy" id="easy">
+        <h3>What that line does</h3>
+        <ul class="does">
+          <li>Puts the app in one folder, <span class="mono">arena18</span>, in your user folder.</li>
+          <li>Needs no password. If your computer is missing Node.js, it gets a copy for this app alone.</li>
+          <li>Paste it again any time to update. Your trades, keys and settings stay.</li>
+          <li><a href="https://github.com/arena-18/arena18/blob/main/install.sh" id="readIt">Read it first</a>, if you like. It's short.</li>
+        </ul>
+        <form class="signup" id="wait" novalidate>
+          <label for="email">Get an email when there's a new version</label>
+          <span class="row"><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required><button class="btn" type="submit">Keep me posted</button></span>
+          <p class="said" id="said" role="status">A few emails a year. Unsubscribe any time.</p>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="faq">
+  <div class="wrap">
+    <span class="tag"><b>Questions</b></span>
+    <div class="faq">
+      <details open><summary>Is it really free?</summary><p>Yes. It is open source under the MIT licence, with no paid tier. <span class="today-faq">It may later be supported by prop firm referral links, always marked as such and never required.</span></p></details>
+      <details><summary>Does passing a backtest mean I'll pass the real evaluation?</summary><p>No. A backtest is practice on past sessions under the firm's rules as we read them. It shows you how you trade under those rules. It promises nothing about a live account.</p></details>
+      <details><summary>Does it trade for me?</summary><p>No. You place every trade. The app sizes it, keeps your stop and target where you put them, and moves them only when you ask.</p></details>
+      <details><summary>Which accounts can I trade live?</summary><p>TopstepX accounts through your own ProjectX API key, which Topstep sells. Tradovate-based prop accounts through Tradovate's own sign-in page. That route is not an official Tradovate connection, and some firms limit how their Tradovate accounts may be reached, so check your firm's rules first. Every live order asks you to confirm it.</p></details>
+      <details><summary>My firm isn't on the list. Can I still use it?</summary><p>Yes. Backtests, paper trading and the journal need no connection to any firm. The backtest has rule sets for six firms' 50K plans. For any other firm or size, you type its rules in once and it runs the same way.</p></details>
+      <details><summary>How do I remove it?</summary><p>On a Mac, paste <span class="mono">sh ~/arena18/scripts/arena18.sh uninstall</span> in Terminal, then delete the arena18 folder. On Windows, close its window and delete the arena18 folder. The folder holds your journal, so download a backup from Settings first if you want to keep it.</p></details>
+      <details><summary>Where do the prices come from?</summary><p>Live prices come with your ProjectX key. Older sessions for backtests come from your own Databento account, which you pay for directly, or from simulated sessions that cost nothing and are labelled as simulated.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="close">
+  <div class="wrap">
+    <div class="close-brand"><div><span class="brand big" role="img" aria-label="Arena 18"><span>Arena</span><b>18</b></span><div class="bulbs" aria-hidden="true"></div></div></div>
+    <h2 style="max-width: 16ch">Practise tomorrow's session <em>tonight.</em></h2>
+    <div class="cta"><a class="btn primary" href="#install">Install free</a><a class="btn" href="https://github.com/arena-18/arena18">Read the code</a></div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Arena 18"><span>Arena</span><b>18</b></a>
+    <p>Futures trading risks real money. Arena 18 is software, not advice, and comes with no warranty. Backtests are hypothetical and do not predict live results.</p>
+    <p>Not affiliated with any prop firm, broker or data vendor. Every chart and number on this page uses simulated prices. MIT licence.</p>
+  </div>
+</footer>
+
+
+<script>
+(function () {
+  "use strict";
+  var root = document.documentElement;
+  var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (id) { return document.getElementById(id); };
+  var hex = function (h, a) { var n = parseInt(h.replace("#", ""), 16); return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")"; };
+  var money = function (v) { return (v < 0 ? "−$" : "+$") + Math.abs(v).toLocaleString("en-US"); };
+  var px = function (v) { return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+
+  /* ── The page's colours, read for the canvases ── */
+  var C = {};
+  function readColors() {
+    var s = getComputedStyle(root), g = function (n) { return s.getPropertyValue(n).trim(); };
+    C = { text: g("--text"), muted: g("--muted"), line: g("--line"), bg: g("--bg"), bg2: g("--bg-2"), accent: g("--accent"), ink: g("--accent-ink"), gain: g("--gain"), loss: g("--loss"), calm: g("--calm"),
+      up: g("--candle-up"), upB: g("--candle-up-border"), down: g("--candle-down"), downB: g("--candle-down-border"), mono: g("--font-mono"), display: g("--font-display"), dw: g("--display-weight"), dcase: g("--display-case") };
+  }
+  readColors();
+
+  /* ── The hero: one simulated trade, played on a chart ── */
+  var cv = $("heroChart"), ctx = cv.getContext("2d"), chip = $("jchip"), jlog = $("jlog");
+  var W = 0, H = 0, HN = 170, TICK = 0.25;
+  var r4 = function (v) { return Math.round(v / TICK) * TICK; };
+  function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var ENTRY = 25812.25, STOP = 25779, TARGET = 25862, ONE_R = ENTRY + (ENTRY - STOP), QTY = 3, PT = 2;
+  var RISK = Math.round((ENTRY - STOP) * QTY * PT), REWARD = Math.round((TARGET - ENTRY) * QTY * PT);
+  /* Candles as a market makes them (every chart here is made up, and labelled so). Between two prices the closes take
+     uneven steps, some against the move; quiet and busy stretches come in clusters; each wick is longer on the side the
+     candle closed toward, with the odd long rejection. */
+  function gauss(r) { return Math.sqrt(-2 * Math.log(1 - r() * 0.9999)) * Math.cos(6.2831853 * r()); }
+  function closes(keys, r, vol) {
+    var c = [keys[0][1]], sg = [vol], mood = 0;
+    for (var k = 1; k < keys.length; k++) {
+      var n = keys[k][0] - keys[k - 1][0], from = keys[k - 1][1], d = keys[k][1] - from, w = [], e = [], v = [], ws = 0, es = 0, i;
+      for (i = 0; i < n; i++) {
+        mood = 0.82 * mood + 0.42 * gauss(r);
+        var sig = vol * Math.exp(0.55 * mood), x = Math.exp(0.6 * gauss(r)), z = gauss(r) * (r() < 0.07 ? 2.2 : 1) * sig;
+        w.push(x); ws += x; e.push(z); es += z; v.push(sig);
+      }
+      var cw = 0, ce = 0;
+      for (i = 0; i < n; i++) { cw += w[i] / ws; ce += e[i] - es / n; c.push(from + d * cw + ce); sg.push(v[i]); }
+    }
+    return { c: c, s: sg };
+  }
+  function wicks(r, o, c, sig) {
+    var body = Math.abs(c - o), ex = function () { return -Math.log(1 - r() * 0.92); };
+    var ahead = ex() * (0.2 * body + 0.34 * sig), behind = ex() * (0.1 * body + 0.3 * sig);
+    if (r() < 0.1) { if (r() < 0.5) ahead *= 2.2; else behind *= 2.2; }
+    ahead = Math.min(ahead, 0.5 * body + 2 * sig); behind = Math.min(behind, 0.5 * body + 2 * sig);
+    return c >= o ? [Math.max(o, c) + ahead, Math.min(o, c) - behind] : [Math.max(o, c) + behind, Math.min(o, c) - ahead];
+  }
+  function build(kind) {
+    var hist = [[0, 25896], [6, 25912], [10, 25903], [19, 25930], [24, 25916], [29, 25925], [37, 25888], [42, 25899], [52, 25863], [58, 25877], [64, 25868], [75, 25896], [81, 25885], [88, 25894],
+      [97, 25857], [103, 25867], [113, 25828], [119, 25821], [127, 25846], [133, 25837], [140, 25851], [147, 25825], [151, 25834], [159, 25799], [HN - 7, 25787], [HN - 4, 25798], [HN - 1, 25802.5], [HN, ENTRY]];
+    var fut = kind === "win" ? [[HN, ENTRY], [HN + 2, 25826], [HN + 4, 25830], [HN + 7, 25820], [HN + 8, 25831], [HN + 9, 25840], [HN + 10, 25850], [HN + 13, 25836], [HN + 16, 25853], [HN + 18, 25858]] : [[HN, ENTRY], [HN + 3, 25825], [HN + 6, 25831], [HN + 8, 25816], [HN + 10, 25808], [HN + 12, 25796], [HN + 14, 25784]];
+    var ob = kind === "win" ? HN + 19 : HN + 15, P = closes(hist, rng(11), 3.1), F = closes(fut, rng(kind === "win" ? 5 : 9), 2.2), rwP = rng(31), rwF = rng(kind === "win" ? 41 : 43);
+    var bars = [], prev = hist[0][1] - 4, be = -1, stopNow = STOP;
+    for (var i = 0; i <= ob; i++) {
+      var past = i <= HN, src = past ? P : F, at = Math.min(past ? i : i - HN, src.c.length - 1), o = prev, c = r4(src.c[at]);
+      if (i === HN) c = ENTRY;
+      if (i < HN - 7) c = Math.max(c, 25787.5); else if (i === HN - 7) c = Math.max(c, 25786); else if (i < HN) c = Math.max(c, 25788.5);
+      if (i > HN && i < ob) { var cap = kind === "win" ? TARGET - 2 : ONE_R - 3; c = Math.max(Math.min(c, cap - 1), stopNow + 3); }
+      var wk = wicks(past ? rwP : rwF, o, c, src.s[at]), h = wk[0], l = wk[1];
+      if (i < HN - 7) l = Math.max(l, 25786.25); else if (i === HN - 7) l = 25783.5; else if (i <= HN) l = Math.max(l, 25785.5);
+      if (i > HN && i < ob) { h = Math.min(h, cap); l = Math.max(l, stopNow + 1.5); }
+      if (i === ob) { if (kind === "win") { h = TARGET + 1.25; c = TARGET - 0.75; l = Math.max(l, stopNow + 2); } else { l = STOP - 1; c = STOP + 0.5; h = Math.min(h, ONE_R - 3); } }
+      h = r4(Math.max(h, o, c)); l = r4(Math.min(l, o, c));
+      bars.push({ o: o, h: h, l: l, c: c }); prev = c;
+      if (kind === "win" && be < 0 && i > HN && h >= ONE_R) { be = i; stopNow = ENTRY; }
+    }
+    return { kind: kind, bars: bars, ob: ob, be: be };
+  }
+  var scenes = [build("win"), build("loss")], si = 0, t = 0, last = 0, running = false, visible = true;
+  var T_BOX = 1.2, T_PLACE = 2.3, T_RUN = 2.9, D = 0.4;
+  var ease = function (u) { u = Math.max(0, Math.min(1, u)); return 1 - Math.pow(1 - u, 3); };
+
+  function size() {
+    var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function pill(text, x, y, fg, bg, border, alignRight) {
+    ctx.font = "500 11px " + C.mono;
+    var w = ctx.measureText(text).width + 14, h = 20, left = alignRight ? x - w : x;
+    ctx.fillStyle = bg; ctx.fillRect(left, y - h / 2, w, h);
+    if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.strokeRect(left + 0.5, y - h / 2 + 0.5, w - 1, h - 1); }
+    ctx.fillStyle = fg; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText(text, left + 7, y + 0.5);
+    return w;
+  }
+  function drawHero(time) {
+    var S = scenes[si], bars = S.bars, small = W < 700;
+    var axis = small ? 58 : 78, plotR = W - axis, step = small ? 6.5 : Math.max(9, Math.min(12.5, W / 118)), body = Math.max(3, Math.round(step * 0.62));
+    var FUT = 23, xOf = function (i) { return plotR - (FUT + 1 - (i - HN)) * step; };
+    var first = Math.max(0, HN - Math.ceil(xOf(HN) / step) - 1);
+    var lo = STOP - 26, hi = TARGET + 18;
+    for (var i = Math.max(first, HN - 95); i <= HN; i++) { hi = Math.max(hi, bars[i].h + 10); lo = Math.min(lo, bars[i].l - 10); }
+    var top = small ? 16 : 56, bot = H - (small ? 78 : 96), yOf = function (p) { return top + (hi - p) / (hi - lo) * (bot - top); };
+
+    // Where the trade stands at this moment
+    var k = (time - T_RUN) / D, full = Math.floor(k), u = k - full, cur = HN + 1 + full, done = false;
+    if (time < T_RUN) { cur = HN; u = 1; }
+    if (cur > S.ob || (cur === S.ob && u >= 1)) { cur = S.ob; u = 1; done = true; }
+    var tOut = T_RUN + (S.ob - HN) * D, since = time - tOut;
+    var boxG = ease((time - T_BOX) / 0.55), placed = time >= T_PLACE;
+    var beT = S.be > 0 ? T_RUN + (S.be - HN) * D : 1e9, beG = ease((time - beT) / 0.5), stopNow = STOP + (ENTRY - STOP) * beG;
+    var fadeOut = done ? 1 - ease((since - 4.3) / 0.6) : 1, fadeIn = ease(time / 0.5);
+
+    ctx.clearRect(0, 0, W, H);
+    // Price scale
+    ctx.font = "500 11px " + C.mono; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    for (var p = Math.ceil(lo / 40) * 40; p < hi; p += 40) {
+      var gy = Math.round(yOf(p)) + 0.5;
+      ctx.strokeStyle = hex(C.line, 0.55); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(plotR, gy); ctx.stroke();
+      ctx.fillStyle = hex(C.muted, 0.8); ctx.fillText(px(p), plotR + 10, gy);
+    }
+    // The position box
+    var xH = xOf(HN), xR = xH + (plotR - xH) * boxG, win = S.kind === "win";
+    if (boxG > 0) {
+      ctx.globalAlpha = fadeOut;
+      var gainC = C.gain, riskC = done && !win ? C.calm : C.loss, flash = done && win ? 0.14 * Math.max(0, 1 - since / 0.8) : 0;
+      ctx.fillStyle = hex(gainC, (0.13 + flash) * boxG); ctx.fillRect(xH, yOf(TARGET), xR - xH, yOf(ENTRY) - yOf(TARGET));
+      if (stopNow < ENTRY - 0.01) { ctx.fillStyle = hex(riskC, 0.13 * boxG); ctx.fillRect(xH, yOf(ENTRY), xR - xH, yOf(stopNow) - yOf(ENTRY)); }
+      var hline = function (price, color, dash) { var y = Math.round(yOf(price)) + 0.5; ctx.strokeStyle = color; ctx.lineWidth = 1.25; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(xH, y); ctx.lineTo(xR, y); ctx.stroke(); ctx.setLineDash([]); };
+      hline(TARGET, gainC); hline(stopNow, riskC); hline(ENTRY, C.text, placed ? null : [5, 4]);
+      ctx.globalAlpha = 1;
+    }
+    // Candles
+    for (var j = first; j <= cur; j++) {
+      var b = bars[j], o = b.o, c = b.c, h = b.h, l = b.l, a = j > HN ? fadeOut : 1;
+      if (j === cur && j > HN && u < 1) { // the forming candle
+        var up = b.c >= b.o, k1 = up ? b.l : b.h, k2 = up ? b.h : b.l, v = u * 3;
+        c = v < 1 ? o + (k1 - o) * v : v < 2 ? k1 + (k2 - k1) * (v - 1) : k2 + (b.c - k2) * (v - 2);
+        h = Math.max(o, c, v >= 1 && !up ? k1 : -1e9, v >= 2 && up ? k2 : -1e9); l = Math.min(o, c, v >= 1 && up ? k1 : 1e9, v >= 2 && !up ? k2 : 1e9);
+      }
+      if (a <= 0) continue;
+      var x = Math.round(xOf(j)), isUp = c >= o, yT = yOf(Math.max(o, c)), yB = yOf(Math.min(o, c));
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = isUp ? C.upB : C.downB; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 0.5, yOf(h)); ctx.lineTo(x + 0.5, yOf(l)); ctx.stroke();
+      ctx.fillStyle = isUp ? C.up : C.down; ctx.fillRect(x - Math.floor(body / 2), yT, body, Math.max(1, yB - yT));
+      ctx.strokeRect(x - Math.floor(body / 2) + 0.5, Math.round(yT) + 0.5, body - 1, Math.max(1, Math.round(yB - yT)));
+      if (j === cur) { // last price
+        var ly = Math.round(yOf(c)) + 0.5;
+        ctx.globalAlpha = 1; ctx.strokeStyle = hex(C.text, 0.5); ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(plotR, ly); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = C.text; ctx.fillRect(plotR, ly - 10, axis, 20); ctx.fillStyle = C.bg; ctx.font = "600 11px " + C.mono; ctx.textAlign = "left"; ctx.fillText(px(c), plotR + 10, ly + 0.5);
+      }
+    }
+    ctx.globalAlpha = 1;
+    // Tags, the fill mark and the result
+    if (boxG > 0.6) {
+      ctx.globalAlpha = Math.min(1, (boxG - 0.6) / 0.4) * fadeOut;
+      var tx = plotR - 8, riskCol = done && !win ? C.calm : C.loss;
+      pill("TP · " + money(REWARD) + " · 1.5R", tx, yOf(TARGET), C.gain, C.bg, C.gain, true);
+      pill(beG > 0.5 ? "SL · BREAK-EVEN" : "SL · " + money(-RISK), tx, yOf(stopNow) + (beG > 0.5 ? 12 : 0), riskCol, C.bg, riskCol, true);
+      if (beG <= 0.5 || (small && !done)) pill(placed ? "LONG " + QTY + " MNQ · FILLED" : "LONG " + QTY + " MNQ · " + px(ENTRY), small ? xH + 8 : tx, yOf(ENTRY) - (small ? 13 : 0), placed ? C.bg : C.text, placed ? C.text : C.bg, C.text, !small);
+      if (placed) { var my = yOf(ENTRY), pulse = Math.max(0, 1 - (time - T_PLACE) / 0.7); ctx.fillStyle = C.text; ctx.beginPath(); ctx.moveTo(xH - 12, my + 5); ctx.lineTo(xH - 12, my - 5); ctx.lineTo(xH - 4, my); ctx.fill();
+        if (pulse > 0) { ctx.strokeStyle = hex(C.accent, pulse); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(xH, my, 8 + (1 - pulse) * 26, 0, 6.3); ctx.stroke(); } }
+      if (done) {
+        var pop = ease(since / 0.45), label = win ? "+1.5R" : "−1R", ry = win ? yOf(TARGET) + (yOf(ENTRY) - yOf(TARGET)) * 0.7 : yOf(ENTRY) + (yOf(STOP) - yOf(ENTRY)) * 0.62, rx = xH + (plotR - xH) * (win ? 0.7 : small ? 0.27 : 0.2);
+        var txt = small ? 24 : C.dcase === "uppercase" ? 34 : 46;
+        ctx.globalAlpha = pop * fadeOut; ctx.font = C.dw + " " + Math.round(txt * (0.8 + 0.2 * pop)) + "px " + C.display; ctx.textAlign = "center"; ctx.fillStyle = win ? C.gain : C.calm; ctx.fillText(label, rx, ry);
+        ctx.font = "500 11px " + C.mono; ctx.fillStyle = hex(C.muted, 1); ctx.fillText(win ? "TARGET HIT" : "STOPPED · BY THE PLAN", rx, ry + txt * 0.62);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (fadeIn < 1) { ctx.fillStyle = hex(C.bg, (1 - fadeIn) * 0.0); }
+    // The journal's question
+    var show = done && since > 0.9 && since < 4.2, yes = done && since > 1.8;
+    if (chip.classList.contains("show") !== show) chip.classList.toggle("show", show);
+    if (chip.classList.contains("yes") !== yes) { chip.classList.toggle("yes", yes); }
+    var say = yes ? (win ? "<b style='color:" + C.gain + "'>+1.5R</b> logged" : "<b style='color:" + C.calm + "'>−1R</b> · good loss") : "";
+    if (jlog.dataset.s !== say) { jlog.dataset.s = say; jlog.innerHTML = say; }
+    return done && since > 4.9;
+  }
+  function frame(now) {
+    if (!running) return;
+    var dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+    if (drawHero(t)) { si = (si + 1) % scenes.length; t = 0; }
+    requestAnimationFrame(frame);
+  }
+  function setRunning() {
+    var want = visible && !document.hidden && !reduce;
+    if (want && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+    if (!want) running = false;
+  }
+  new ResizeObserver(function () { size(); drawHero(reduce ? 1e6 : t); }).observe(cv);
+  new IntersectionObserver(function (e) { visible = e[0].isIntersecting; setRunning(); }).observe(cv);
+  document.addEventListener("visibilitychange", setRunning);
+  size();
+  if (reduce) { // at rest: the finished winning trade
+    drawHero(T_RUN + (scenes[0].ob - HN) * D + 2.5);
+  } else { drawHero(0); setRunning(); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { readColors(); if (reduce) drawHero(T_RUN + (scenes[0].ob - HN) * D + 2.5); });
+
+  /* ── The journal's month ── */
+  (function () {
+    var days = [1.5, -1, 1.5, null, 1.5, -1, 1.5, 1.5, -1, null, 1.5, -2, 1.5, -1, 1.5, null, 1.5, -1, 1.5, 1.5, -1, 1.5, 1.5];
+    var html = ["MON", "TUE", "WED", "THU", "FRI"].map(function (d) { return '<span class="dow">' + d + "</span>"; }).join(""), total = 0, n = 0, kept = 0;
+    days.forEach(function (r, i) {
+      var cls = r === null ? "" : r === -2 ? " x" : r > 0 ? " w" : " g", txt = r === null ? "" : (r > 0 ? "+" : "−") + Math.abs(r) + "R";
+      if (r !== null) { total += r; n++; if (r !== -2) kept++; }
+      html += '<div class="day' + cls + '" style="--i:' + i + '"><span>' + (i + 1 + Math.floor(i / 5) * 2) + "</span><b>" + txt + "</b></div>";
+    });
+    $("cal").innerHTML = html;
+    $("calTotal").innerHTML = "<b>" + (total > 0 ? "+" : "−") + Math.abs(total) + "R</b> · plan kept " + kept + " of " + n;
+  })();
+
+  /* ── Share cards' little charts ── */
+  function drawMinis() {
+    var sets = [
+      { id: "mini1", seed: 4, vol: 1.9, keys: [[0, 84], [4, 76], [7, 80], [12, 63], [15, 69], [20, 52], [22, 56], [25, 46], [27, 55], [28, 53]] },
+      { id: "mini2", seed: 8, vol: 1.5, keys: [[0, 60], [5, 67], [9, 59], [13, 63], [20, 45], [22, 48], [25, 40], [28, 50], [31, 46.5], [34, 54]] },
+      { id: "mini3", seed: 23, vol: 1.1, keys: [[0, 60], [6, 53], [10, 56], [15, 45], [18, 50], [21, 56], [24, 53], [28, 60], [31, 63]], entry: 18, stop: 42, target: 62 }
+    ];
+    sets.forEach(function (m) {
+      var r = rng(m.seed), rw = rng(m.seed + 100), P = closes(m.keys, r, m.vol), n = P.c.length - 1, w = 220 / n, rows = [], lo = 1e9, hi = -1e9, prev = P.c[0];
+      for (var i = 1; i <= n; i++) {
+        var o = prev, c = P.c[i], last = i === n;
+        if (m.entry) { if (i === m.entry) c = m.keys[4][1]; else if (i < m.entry) c = Math.max(c, m.stop + 2.2); else c = Math.max(Math.min(c, last ? m.target - 0.4 : m.target - 1.2), m.stop + 2.5); }
+        var k = wicks(rw, o, c, P.s[i]), h = k[0], l = k[1];
+        if (m.entry) { l = Math.max(l, m.stop + 1); h = last ? m.target + 0.5 : Math.min(h, m.target - 0.6); }
+        h = Math.max(h, o, c); l = Math.min(l, o, c);
+        rows.push([o, h, l, c]); lo = Math.min(lo, l); hi = Math.max(hi, h); prev = c;
+      }
+      if (m.entry) { lo = Math.min(lo, m.stop - 1.5); hi = Math.max(hi, m.target + 1.5); }
+      var y = function (v) { return 102 - (v - lo) / (hi - lo) * 94; }, out = "";
+      if (m.entry) { var e = m.keys[4][1], x0 = (m.entry - 1) * w + w / 2;
+        out += '<rect x="' + x0 + '" y="' + y(m.target) + '" width="' + (220 - x0) + '" height="' + (y(e) - y(m.target)) + '" fill="rgba(31,79,255,.16)"/><rect x="' + x0 + '" y="' + y(e) + '" width="' + (220 - x0) + '" height="' + (y(m.stop) - y(e)) + '" fill="rgba(0,0,0,.09)"/><line x1="' + x0 + '" x2="220" y1="' + y(e) + '" y2="' + y(e) + '" stroke="#15171b" stroke-width="1"/>'; }
+      rows.forEach(function (b, i) {
+        var x = i * w + w / 2, up = b[3] >= b[0], t = y(Math.max(b[0], b[3])), bt = y(Math.min(b[0], b[3]));
+        out += '<line x1="' + x + '" x2="' + x + '" y1="' + y(b[1]) + '" y2="' + y(b[2]) + '" stroke="#15171b" stroke-width="0.9"/><rect x="' + (x - w * 0.33) + '" y="' + t + '" width="' + w * 0.66 + '" height="' + Math.max(0.9, bt - t) + '" fill="' + (up ? "#fff" : "#15171b") + '" stroke="#15171b" stroke-width="0.9"/>';
+      });
+      $(m.id).innerHTML = out;
+    });
+  }
+  drawMinis();
+
+
+  /* ── Demos: each plays while it is on screen, and rests on its finished state when motion is reduced ── */
+  function runDemo(el, draw, restT) {
+    var t = 0, last = 0, on = false, vis = false;
+    function frame(now) { if (!on) return; var dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; if (draw(t)) t = 0; requestAnimationFrame(frame); }
+    function set() { var want = vis && !document.hidden && !reduce; if (want && !on) { on = true; last = performance.now(); requestAnimationFrame(frame); } if (!want) on = false; }
+    new IntersectionObserver(function (e) { vis = e[0].isIntersecting; set(); }, { threshold: 0.12 }).observe(el);
+    document.addEventListener("visibilitychange", set);
+    var again = function () { draw(reduce ? restT : t); };
+    if (el.tagName === "CANVAS") new ResizeObserver(again).observe(el);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(again);
+    again();
+  }
+  function fit(cv) {
+    var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr), c = cv.getContext("2d");
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, r.width, r.height);
+    return { c: c, W: r.width, H: r.height };
+  }
+  function candle(c, x, b, yOf, body, alpha) {
+    var up = b.c >= b.o, yT = yOf(Math.max(b.o, b.c)), yB = yOf(Math.min(b.o, b.c));
+    c.globalAlpha = alpha === undefined ? 1 : alpha;
+    c.strokeStyle = up ? C.upB : C.downB; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 0.5, yOf(b.h)); c.lineTo(x + 0.5, yOf(b.l)); c.stroke();
+    c.fillStyle = up ? C.up : C.down; c.fillRect(x - Math.floor(body / 2), yT, body, Math.max(1, yB - yT));
+    c.strokeRect(x - Math.floor(body / 2) + 0.5, Math.round(yT) + 0.5, body - 1, Math.max(1, Math.round(yB - yT)));
+    c.globalAlpha = 1;
+  }
+  function tagAt(c, text, x, y, fg, bg, border, right) {
+    c.font = "500 11px " + C.mono;
+    var w = c.measureText(text).width + 14, left = right ? x - w : x;
+    c.fillStyle = bg; c.fillRect(left, y - 10, w, 20);
+    if (border) { c.strokeStyle = border; c.lineWidth = 1; c.strokeRect(left + 0.5, y - 9.5, w - 1, 19); }
+    c.fillStyle = fg; c.textBaseline = "middle"; c.textAlign = "left"; c.fillText(text, left + 7, y + 0.5);
+  }
+  var put = function (el, text) { if (el && el.textContent !== text) el.textContent = text; };
+  var tog = function (el, cls, on) { if (el && el.classList.contains(cls) !== on) el.classList.toggle(cls, on); };
+  var smooth = function (u) { u = Math.max(0, Math.min(1, u)); return u * u * (3 - 2 * u); };
+
+  /* 01 · The stop is dragged and the order re-sizes to the same risk */
+  (function () {
+    var cv = $("tradeDemo"); if (!cv) return;
+    var keys = [[0, 25762], [7, 25791], [12, 25778], [21, 25823], [27, 25808], [36, 25847], [42, 25829], [50, 25853], [55, 25840], [59, 25848]];
+    var P = closes(keys, rng(71), 3), rw = rng(72), bars = [], prev = keys[0][1] - 3, N = 60;
+    for (var i = 0; i < N; i++) { var o = prev, c = r4(P.c[i]), k = wicks(rw, o, c, P.s[i]); bars.push({ o: o, c: c, h: r4(Math.max(k[0], o, c)), l: r4(Math.min(k[1], o, c)) }); prev = c; }
+    var E = bars[N - 1].c, RISK_ = 200;
+    // The stop's distance in points as the demo drags it: held, then moved
+    var K = [[0, 20], [1.4, 20], [3.1, 50], [3.9, 50], [5.6, 25], [99, 25]], T_HELD = 6.3, T_PLACE = 7.0, T_END = 9.8;
+    function dist(t) { for (var k = 1; k < K.length; k++) if (t <= K[k][0]) { var a = K[k - 1], b = K[k]; return a[1] + (b[1] - a[1]) * smooth((t - a[0]) / (b[0] - a[0])); } return 25; }
+    runDemo(cv, function (t) {
+      var f = fit(cv), c = f.c, W = f.W, H = f.H, small = W < 560;
+      var d = Math.round(dist(t) * 4) / 4, qty = Math.max(1, Math.floor(RISK_ / (d * PT))), cost = Math.round(qty * d * PT), gain = Math.round(qty * d * 1.5 * PT), sl = E - d, tp = E + d * 1.5, placed = t >= T_PLACE;
+      var first = small ? 26 : 0, axis = small ? 0 : 76, plotR = W - axis, room = Math.min(plotR * (small ? 0.46 : 0.34), 320), step = (plotR - room) / (N - first), body = Math.max(3, Math.round(step * 0.62));
+      var xOf = function (j) { return (j - first + 0.5) * step; }, lo = E - (small ? 62 : 98), hi = E + 86, top = 44, bot = H - 22, yOf = function (p) { return top + (hi - p) / (hi - lo) * (bot - top); };
+      c.font = "500 11px " + C.mono; c.textBaseline = "middle"; c.textAlign = "left";
+      for (var p = Math.ceil(lo / 40) * 40; p < hi; p += 40) { var gy = Math.round(yOf(p)) + 0.5; c.strokeStyle = hex(C.line, 0.55); c.lineWidth = 1; c.beginPath(); c.moveTo(0, gy); c.lineTo(plotR, gy); c.stroke(); if (axis) { c.fillStyle = hex(C.muted, 0.8); c.fillText(px(p), plotR + 10, gy); } }
+      var xH = xOf(N - 1) + step * 0.5, grow = ease(t / 0.6), xR = xH + (plotR - xH) * grow;
+      c.fillStyle = hex(C.gain, 0.13); c.fillRect(xH, yOf(tp), xR - xH, yOf(E) - yOf(tp));
+      c.fillStyle = hex(C.loss, 0.13); c.fillRect(xH, yOf(E), xR - xH, yOf(sl) - yOf(E));
+      var line = function (price, color, dash, w) { var y = Math.round(yOf(price)) + 0.5; c.strokeStyle = color; c.lineWidth = w || 1.25; c.setLineDash(dash || []); c.beginPath(); c.moveTo(xH, y); c.lineTo(xR, y); c.stroke(); c.setLineDash([]); };
+      var held = t > 1.1 && t < T_HELD;
+      line(tp, C.gain); line(sl, C.loss, null, held ? 2.5 : 1.25); line(E, C.text, placed ? null : [5, 4]);
+      for (var j = first; j < N; j++) candle(c, Math.round(xOf(j)), bars[j], yOf, body);
+      if (axis) { var ly = Math.round(yOf(E)) + 0.5; c.fillStyle = C.text; c.fillRect(plotR, ly - 10, axis, 20); c.fillStyle = C.bg; c.font = "600 11px " + C.mono; c.fillText(px(E), plotR + 10, ly + 0.5); }
+      if (grow > 0.7) {
+        var tx = plotR - 8;
+        tagAt(c, small ? "TP " + money(gain) : "TP · " + money(gain) + " · 1.5R", tx, yOf(tp), C.gain, C.bg, C.gain, true);
+        tagAt(c, small ? "SL " + money(-cost) : "SL · " + money(-cost) + " · " + qty + " MNQ", tx, yOf(sl), C.loss, C.bg, C.loss, true);
+        tagAt(c, placed ? (small ? qty + " MNQ · FILLED" : "LONG " + qty + " MNQ · FILLED") : "LONG " + qty + " MNQ", tx, yOf(E), placed ? C.bg : C.text, placed ? C.text : C.bg, C.text, true);
+      }
+      if (held) { // the hand on the stop
+        var hx = xH + (small ? 16 : (plotR - xH) * 0.3), hy = yOf(sl), a = Math.min(1, (t - 1.1) / 0.3, (T_HELD - t) / 0.3);
+        c.globalAlpha = a; c.fillStyle = C.bg; c.strokeStyle = C.loss; c.lineWidth = 2; c.beginPath(); c.arc(hx, hy, 7, 0, 6.3); c.fill(); c.stroke();
+        c.strokeStyle = hex(C.loss, 0.35); c.lineWidth = 6; c.beginPath(); c.arc(hx, hy, 12, 0, 6.3); c.stroke();
+        c.fillStyle = C.text; c.beginPath(); c.moveTo(hx + 4, hy + 4); c.lineTo(hx + 4, hy + 21); c.lineTo(hx + 8.5, hy + 16.5); c.lineTo(hx + 12, hy + 24); c.lineTo(hx + 15, hy + 22.5); c.lineTo(hx + 11.5, hy + 15.5); c.lineTo(hx + 17, hy + 15); c.closePath(); c.fill(); c.strokeStyle = C.bg; c.lineWidth = 1; c.stroke();
+        c.globalAlpha = 1;
+      }
+      if (placed) { var my = yOf(E), pulse = Math.max(0, 1 - (t - T_PLACE) / 0.7); c.fillStyle = C.text; c.beginPath(); c.moveTo(xH - 12, my + 5); c.lineTo(xH - 12, my - 5); c.lineTo(xH - 4, my); c.fill();
+        if (pulse > 0) { c.strokeStyle = hex(C.accent, pulse); c.lineWidth = 2; c.beginPath(); c.arc(xH, my, 8 + (1 - pulse) * 26, 0, 6.3); c.stroke(); } }
+      put($("tkQty"), qty + " MNQ"); put($("tkStop"), d.toFixed(2) + " pts"); put($("tkCost"), money(-cost)); put($("tkTarget"), money(gain));
+      put($("tkGo"), placed ? "Filled · " + qty + " MNQ at " + px(E) : "Buy " + qty + " MNQ"); tog($("tkGo"), "done", placed);
+      return t > T_END;
+    }, T_END - 0.5);
+  })();
+
+  /* 02 · Eight mornings of an evaluation, replayed */
+  (function () {
+    var cv = $("replayDemo"); if (!cv) return;
+    var RES = [600, -400, 600, 600, -400, 600, 600, 800], RISK_ = 400, DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Mon", "Tue", "Wed"], EN = 10, START = 50000, GOAL = 3000, LOSS = 2000;
+    var M = RES.map(function (res, m) {
+      var win = res > 0, rr = Math.abs(res) / RISK_, risk = 7 + (m * 5) % 4, e = 100, stop = e - risk, target = e + risk * (win ? rr : 1.5), exit = win ? 21 + (m * 3) % 5 : 17 + (m * 2) % 4, short = m % 3 === 1;
+      var keys = [[0, e + 4 + (m % 3) * 1.5], [4, e - 1.5], [7, e - risk * 0.62], [EN, e]].concat(win
+        ? [[EN + 4, e + risk * 0.75], [EN + 7, e + risk * 0.3], [exit, target]]
+        : [[EN + 3, e + risk * 0.6], [EN + 5, e + risk * 0.1], [exit, stop]]);
+      var P = closes(keys, rng(210 + m * 13), 0.95), rw = rng(310 + m * 13), bars = [], prev = keys[0][1] + 1;
+      for (var i = 0; i <= exit; i++) {
+        var o = prev, c = P.c[i];
+        if (i === EN) c = e; else if (i < EN) c = Math.max(c, stop + 1.6); else if (i < exit) c = Math.max(Math.min(c, target - 1.2), stop + 1.4);
+        var k = wicks(rw, o, c, P.s[i]), h = k[0], l = k[1];
+        if (i < exit) { l = Math.max(l, stop + 0.7); if (i > EN) h = Math.min(h, target - 0.5); }
+        else if (win) { h = target + 0.5; c = target - 0.3; l = Math.max(l, stop + 0.7); } else { l = stop - 0.5; c = stop + 0.2; h = Math.min(h, target - 0.5); }
+        h = Math.max(h, o, c); l = Math.min(l, o, c);
+        bars.push(short ? { o: 2 * e - o, c: 2 * e - c, h: 2 * e - l, l: 2 * e - h } : { o: o, c: c, h: h, l: l }); prev = c;
+      }
+      return { bars: bars, e: e, stop: short ? 2 * e - stop : stop, target: short ? 2 * e - target : target, exit: exit, win: win, short: short, res: res, rr: rr };
+    });
+    $("pips").innerHTML = RES.map(function (d) { return '<span class="pip' + (d < 0 ? " l" : "") + '">' + money(d) + "</span>"; }).join("");
+    var pips = $("pips").children, PLAY = 1.8, DM = 2.5, ALL = RES.length * DM, usd = function (v) { return "$" + v.toLocaleString("en-US"); };
+    runDemo(cv, function (t) {
+      var f = fit(cv), c = f.c, W = f.W, H = f.H, over = t >= ALL, m = Math.min(RES.length - 1, Math.floor(t / DM)), lt = t - m * DM, S = M[m];
+      var shown = over ? S.exit : Math.min(S.exit, Math.floor(lt / PLAY * (S.exit + 1))), done = over || lt >= PLAY, since = over ? 9 : lt - PLAY;
+      var axis = 8, plotR = W - axis, step = plotR / 30, body = Math.max(3, Math.round(step * 0.62)), xOf = function (j) { return (j + 0.6) * step; };
+      var lo = Math.min(S.stop, S.target) - 3, hi = Math.max(S.stop, S.target) + 3;
+      S.bars.forEach(function (b) { lo = Math.min(lo, b.l - 1); hi = Math.max(hi, b.h + 1); });
+      var top = 16, bot = H - 14, yOf = function (p) { return top + (hi - p) / (hi - lo) * (bot - top); };
+      c.strokeStyle = hex(C.line, 0.5); c.lineWidth = 1;
+      for (var g = 1; g < 4; g++) { var gy = Math.round(top + (bot - top) * g / 4) + 0.5; c.beginPath(); c.moveTo(0, gy); c.lineTo(W, gy); c.stroke(); }
+      if (shown >= EN) {
+        var xH = xOf(EN) - step * 0.5, lost = done && !S.win;
+        c.fillStyle = hex(C.gain, 0.13); c.fillRect(xH, Math.min(yOf(S.target), yOf(S.e)), plotR - xH, Math.abs(yOf(S.e) - yOf(S.target)));
+        c.fillStyle = hex(lost ? C.calm : C.loss, 0.13); c.fillRect(xH, Math.min(yOf(S.stop), yOf(S.e)), plotR - xH, Math.abs(yOf(S.stop) - yOf(S.e)));
+        [[S.target, C.gain], [S.stop, lost ? C.calm : C.loss], [S.e, C.text]].forEach(function (l) { var y = Math.round(yOf(l[0])) + 0.5; c.strokeStyle = l[1]; c.lineWidth = 1.25; c.beginPath(); c.moveTo(xH, y); c.lineTo(plotR, y); c.stroke(); });
+        tagAt(c, (S.short ? "SHORT" : "LONG") + " · RISK $" + RISK_, plotR - 8, yOf(S.e), C.bg, C.text, C.text, true);
+      }
+      for (var j = 0; j <= shown; j++) candle(c, Math.round(xOf(j)), S.bars[j], yOf, body);
+      if (done && shown >= S.exit) {
+        var pop = ease(since / 0.4), label = S.win ? "+" + S.rr + "R · " + money(S.res) : "−1R · " + money(S.res) + " · BY THE PLAN", mid = S.win ? (yOf(S.target) + yOf(S.e)) / 2 : (yOf(S.stop) + yOf(S.e)) / 2;
+        c.globalAlpha = pop; c.font = C.dw + " " + Math.round(17 + 3 * pop) + "px " + C.display; c.textAlign = "left"; c.textBaseline = "middle"; c.fillStyle = S.win ? C.gain : C.calm;
+        c.fillText(label, 14, S.short === S.win ? Math.min(bot - 12, Math.max(mid, top + 30)) : Math.max(top + 14, Math.min(mid, bot - 30))); c.globalAlpha = 1;
+      }
+      var k = over ? RES.length : m + (done ? 1 : 0), bal = START, best = START;
+      for (var q = 0; q < k; q++) { bal += RES[q]; best = Math.max(best, bal); }
+      var floor = Math.min(START, best - LOSS), mins = 9 * 60 + shown * 5;
+      put($("rpDay"), "Morning " + (m + 1) + " of " + RES.length + " · " + DAYS[m] + " · " + ("0" + Math.floor(mins / 60)).slice(-2) + ":" + ("0" + mins % 60).slice(-2) + " ET");
+      put($("rpBal"), usd(bal)); put($("rpFloor"), usd(floor) + (floor >= START ? " · locked" : ""));
+      $("rpFill").style.width = Math.max(0, Math.min(100, (bal - (START - LOSS)) / (GOAL + LOSS) * 100)) + "%";
+      $("rpMark").style.left = (floor - (START - LOSS)) / (GOAL + LOSS) * 100 + "%";
+      $("rpTrack").style.width = (shown + 1) / (S.exit + 1) * 100 + "%";
+      for (var z = 0; z < pips.length; z++) tog(pips[z], "on", z < k);
+      tog($("rpStamp"), "show", over);
+      return t > ALL + 3.8;
+    }, ALL + 1);
+  })();
+
+  /* 03 · One order on the leader, copied to four accounts */
+  (function () {
+    var box = $("copyDemo"); if (!box) return;
+    var L = $("cpL"), F = [0, 1, 2, 3].map(function (i) { return $("cpF" + i); }), wires = box.querySelectorAll(".cp-wires path"), status = $("cpStatus");
+    var Q = 3, PER = (TARGET - ENTRY) * PT, MULT = [[1, 5], [2, 10], [0.5, 5], [1, 2]], qty = MULT.map(function (m) { return Math.min(m[1], Math.round(Q * m[0])); });
+    var T_IN = 1.0, T_BE = 3.6, T_OUT = 6.8, T_END = 10.6, part = function (el, cls) { return el.querySelector("." + cls); };
+    function card(el, t, n, tIn, tBe, tOut, lead, note) {
+      var isIn = t >= tIn && t < tOut, out = t >= tOut, u = Math.max(0, Math.min(1, (t - T_IN) / (T_OUT - T_IN))), prog = Math.pow(u, 1.25) + 0.07 * Math.sin(u * 15) * (1 - u), pl = Math.round(n * PER * (out ? 1 : prog));
+      tog(el, "in", isIn); tog(el, "won", out); tog(el, "flash", (t >= tIn && t < tIn + 0.4) || (t >= tBe && t < tBe + 0.4) || (t >= tOut && t < tOut + 0.4));
+      put(part(el, "pos"), isIn ? "LONG " + n + " MNQ" : "FLAT");
+      put(part(el, "pl"), isIn || out ? money(Math.max(pl, isIn ? -40 : pl)) : "");
+      put(part(el, "sub"), out ? (lead ? "Target hit at " + px(TARGET) : "Closed with the leader") : isIn ? (t >= tBe ? (lead ? "You moved the stop to break-even" : "Stop moved to break-even ✓ · target ✓") : lead ? "Stop " + px(STOP) + " · target " + px(TARGET) : "Stop ✓ · target ✓" + (note ? " · " + note : "")) : lead ? "You trade this one, here or in your broker's platform" : "");
+    }
+    runDemo(box, function (t) {
+      card(L, t, Q, T_IN, T_BE, T_OUT, true);
+      F.forEach(function (el, i) { card(el, t, qty[i], T_IN + 0.3 + i * 0.16, T_BE + 0.25 + i * 0.14, T_OUT + 0.22 + i * 0.14, false, i === 3 ? "held to its max" : i === 2 ? "1.5 rounds to 2" : ""); });
+      var hot = (t >= T_IN && t < T_IN + 1.3) || (t >= T_BE && t < T_BE + 1.1) || (t >= T_OUT && t < T_OUT + 1.1);
+      for (var w = 0; w < wires.length; w++) tog(wires[w], "hot", hot);
+      var say = t < T_IN ? "Copying · <b>waiting for the leader</b>" : t < T_OUT ? "Copying · <b>4 followers in step</b>" : "All flat · <b>4 followers in step</b>";
+      if (status.dataset.s !== say) { status.dataset.s = say; status.innerHTML = say; }
+      return t > T_END;
+    }, T_OUT + 2);
+  })();
+
+  /* ── Sections play once as they come into view ── */
+  if (!reduce && "IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("play"); io.unobserve(e.target); } }); }, { threshold: 0.35 });
+    document.querySelectorAll("[data-play]").forEach(function (el) { io.observe(el); });
+  }
+
+  /* ── Screenshots ── */
+  document.querySelectorAll(".tabs button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll(".tabs button").forEach(function (o) { o.setAttribute("aria-selected", String(o === b)); });
+      $("shotImg").src = "shots/" + b.dataset.shot + ".jpg"; $("shotImg").alt = "The " + b.textContent + " page of Arena 18"; $("shotCap").textContent = b.dataset.cap;
+    });
+  });
+
+  /* ── Install ── */
+  var RAW = "https://arena18.app/install", REPO = "https://github.com/arena-18/arena18/blob/main/install";
+  var OS = {
+    mac: { cmd: "curl -fsSL " + RAW + ".sh | sh", open: "Open Terminal", how: "Press ⌘ and Space, type <i>Terminal</i>, press Return.", key: "Return", where: "your Applications", file: REPO + ".sh" },
+    win: { cmd: "irm " + RAW + ".ps1 | iex", open: "Open PowerShell", how: "Press the Windows key, type <i>PowerShell</i>, press Enter.", key: "Enter", where: "the Start menu", file: REPO + ".ps1" }
+  };
+  var os = "mac";
+  function setOs(next) {
+    os = next; var o = OS[os];
+    $("osMac").setAttribute("aria-selected", String(os === "mac")); $("osWin").setAttribute("aria-selected", String(os === "win"));
+    $("term").textContent = o.cmd; $("how1").textContent = o.open; $("how1s").innerHTML = o.how; $("key").textContent = o.key; $("where").textContent = o.where; $("readIt").href = o.file;
+  }
+  $("osMac").addEventListener("click", function () { setOs("mac"); }); $("osWin").addEventListener("click", function () { setOs("win"); });
+  setOs(/Win/i.test(navigator.platform || navigator.userAgent) ? "win" : "mac");
+  $("copyBtn").addEventListener("click", function () {
+    var b = this, say = function (w) { b.textContent = w; setTimeout(function () { b.textContent = "Copy"; }, 1600); };
+    try { navigator.clipboard.writeText(OS[os].cmd).then(function () { say("Copied"); }, function () { say("Select it"); }); } catch (e) { say("Select it"); }
+  });
+  /* A phone cannot run it: the page is sent to a computer instead (the phone's share sheet, else an email) */
+  var ua = navigator.userAgent, phone = /iPhone|Android.+Mobile/i.test(ua) || (/iPad|Android/i.test(ua)) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua) && Math.min(screen.width, screen.height) < 1100 && !matchMedia("(hover: hover)").matches);
+  if (phone) $("onPhone").hidden = false;
+  $("sendBtn").addEventListener("click", function () {
+    var url = location.href.split("#")[0] + "#install", mail = function () { location.href = "mailto:?subject=" + encodeURIComponent("Install Arena 18") + "&body=" + encodeURIComponent("Open this on your computer: " + url); };
+    if (navigator.share) navigator.share({ title: "Install Arena 18", url: url }).catch(function (e) { if (e && e.name !== "AbortError") mail(); }); else mail();
+  });
+  /* Email signups go to Kit, the email service (its public forms: no key, and they answer any site). Kit sends one
+     email to confirm. */
+  var UPDATES = "https://app.kit.com/forms/10357013/subscriptions", INSTALL_LINK = "https://app.kit.com/forms/10356916/subscriptions";
+  function signup(form, input, said, done, SIGNUP) {
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var button = form.querySelector('button[type="submit"]');
+      if (!input.value.trim() || !input.checkValidity()) {
+        input.setAttribute("aria-invalid", "true"); said.removeAttribute("data-tone"); said.textContent = "Enter your email address."; input.focus(); return;
+      }
+      input.removeAttribute("aria-invalid");
+      var body = new FormData(); body.append("email_address", input.value.trim());
+      button.disabled = true; said.removeAttribute("data-tone"); said.textContent = "Sending…";
+      fetch(SIGNUP, { method: "POST", body: body, headers: { Accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (reply) {
+          if (reply && reply.status === "success") { said.setAttribute("data-tone", "good"); said.textContent = done; form.reset(); return; }
+          // Kit sometimes asks a signup it finds suspicious to pass a check on its own page first
+          if (reply && reply.status === "quarantined" && reply.url) {
+            said.textContent = ""; var go = document.createElement("a"); go.href = reply.url; go.target = "_blank"; go.rel = "noopener";
+            go.textContent = "One more step: confirm you're not a bot"; said.appendChild(go); return;
+          }
+          var why = reply && reply.errors && reply.errors.messages && reply.errors.messages[0];
+          said.textContent = why ? why + "." : "That didn't go through. Try again in a moment.";
+        })
+        .catch(function () { said.textContent = "That didn't go through. Try again in a moment."; })
+        .then(function () { button.disabled = false; });
+    });
+  }
+  // New-version news on a computer; the install link itself for a phone (each form's confirmation email says its own)
+  signup($("wait"), $("email"), $("said"), "Thanks. Check your inbox to confirm.", UPDATES);
+  signup($("sendForm"), $("sendEmail"), $("sendSaid"), "Sent. Open that email on your computer and click the button in it.", INSTALL_LINK);
+})();
+</script>
+</body>
+</html>
