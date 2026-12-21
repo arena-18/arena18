@@ -15,6 +15,8 @@ import {
   cardCandles,
   fillCandle,
   defaultCards,
+  entryTimeframe,
+  showsTool,
   storyCards,
   storyTimeframes,
   FORMATS,
@@ -45,6 +47,7 @@ import {
   toneColor,
   tradeFits,
   windowFor,
+  withParts,
   xAt,
   xOf,
   yOf,
@@ -354,7 +357,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
 
   const setLook = (change: Partial<ShareLook>) => shareLook.set((was) => ({ ...was, ...change }));
   /** Shows or hides a part of the position tool on this card alone */
-  const setParts = (change: Partial<CardParts>) => updateCard(card.id, (c) => ({ ...c, parts: { ...c.parts, ...change } }));
+  const setParts = (change: Partial<CardParts>) => updateCard(card.id, (c) => ({ ...c, parts: withParts(c, change, look, !showsTool(c.timeframe, trade)) }));
 
   /** The card as a picture, at twice its size so it stays sharp once an app scales it */
   const render = (v: CardView, isOwn: boolean): HTMLCanvasElement => {
@@ -771,6 +774,9 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
                       </>
                     )}
                     <span className="border-t border-line pt-2 text-xs text-muted">Position tool on this card</span>
+                    {!showsTool(card.timeframe, trade) && (
+                      <p className="text-[11px] leading-snug text-muted">Off unless switched on here: this card is not on the trade's entry timeframe, {tfLabel(entryTimeframe(trade))}.</p>
+                    )}
                     <Switch on={view.parts.box} onChange={(box) => setParts({ box })}>
                       Risk and reward
                     </Switch>

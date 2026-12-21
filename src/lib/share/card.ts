@@ -144,12 +144,28 @@ export interface CardParts {
   path: boolean;
 }
 
-/** The parts a card shows: its own choice, else the look's */
-export const partsOf = (card: Pick<ShareCard, "parts">, look: Partial<CardParts>): CardParts => ({
-  box: card.parts?.box ?? look.box ?? true,
-  tags: card.parts?.tags ?? look.tags ?? true,
-  path: card.parts?.path ?? look.path ?? true,
+/**
+ * The parts a card shows: its own choice, else the look's. `away` is a card off the trade's entry timeframe
+ * (`showsTool` below), where every part is off until the card switches it on (21 Dec 2026, asked for: "the position
+ * tool by default only show on the entry timeframe"; on a 4H card a trade of minutes is a sliver under its own tags)
+ */
+export const partsOf = (card: Pick<ShareCard, "parts">, look: Partial<CardParts>, away = false): CardParts => ({
+  box: card.parts?.box ?? (!away && (look.box ?? true)),
+  tags: card.parts?.tags ?? (!away && (look.tags ?? true)),
+  path: card.parts?.path ?? (!away && (look.path ?? true)),
 });
+
+/**
+ * A card's own choices after a switch is flipped. Only a choice that differs from what the card would show anyway is
+ * kept, so switching a part on and off again on a higher timeframe leaves nothing behind to hide it on the entry one
+ * when the same card is put back there.
+ */
+export function withParts(card: Pick<ShareCard, "parts">, change: Partial<CardParts>, look: Partial<CardParts>, away: boolean): Partial<CardParts> | undefined {
+  const usual = partsOf({}, look, away);
+  const next: Partial<CardParts> = { ...card.parts, ...change };
+  for (const key of Object.keys(next) as (keyof CardParts)[]) if (next[key] === usual[key]) delete next[key];
+  return Object.keys(next).length ? next : undefined;
+}
 
 /** What every card of every trade shares: how it looks and what it says */
 export interface ShareLook {
@@ -214,6 +230,13 @@ export function entryTimeframe(trade: ShareTrade): Timeframe {
   const minutes = (trade.exitTime - trade.entryTime) / 60;
   return minutes <= 75 ? "1m" : minutes <= 300 ? "5m" : "15m";
 }
+
+/**
+ * Whether a card on this timeframe shows the position tool unless told otherwise: the trade's entry timeframe, or a
+ * finer one, where the trade is at least as wide. "Or finer" is this app's reading, as the entry timeframe is itself
+ * worked out from how long the trade was held, not the chart it was taken on, which a trade does not keep.
+ */
+export const showsTool = (timeframe: Timeframe, trade: ShareTrade): boolean => timeframeSeconds(timeframe) <= timeframeSeconds(entryTimeframe(trade));
 
 /** The window a card opens on: the trade with the run into it before and a little after, on that timeframe */
 export function windowFor(trade: ShareTrade, timeframe: Timeframe): { from: number; to: number } {
@@ -505,7 +528,7 @@ export function cardView(card: ShareCard, bars: Bar[], trade: ShareTrade, info: 
     info,
     marks: card.marks.map(placed),
     carried,
-    parts: partsOf(card, look),
+    parts: partsOf(card, look, !showsTool(card.timeframe, trade)),
     before,
     room,
     simulated,

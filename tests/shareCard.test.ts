@@ -14,6 +14,8 @@ import {
   cardGeometry,
   cardView,
   fitRange,
+  showsTool,
+  withParts,
   paneBoxes,
   paneY,
   priceTicks,
@@ -421,6 +423,37 @@ describe("the position tool on each card", () => {
     expect(partsOf(card, {})).toEqual({ box: true, tags: true, path: true });
     expect(partsOf(card, { box: false, path: false })).toEqual({ box: false, tags: true, path: false });
     expect(partsOf({ parts: { box: true } }, { box: false, tags: false })).toEqual({ box: true, tags: false, path: true });
+  });
+  it("is off by default away from the trade's entry timeframe, until the card switches it on (21 Dec 2026)", () => {
+    const entry = entryTimeframe(trade);
+    expect(showsTool(entry, trade)).toBe(true);
+    expect(showsTool("4h", trade)).toBe(false);
+    expect(showsTool("1D", trade)).toBe(false);
+    const higher = newCard(trade, "4h");
+    const bars = cardBars(MINUTES, higher);
+    expect(cardView(higher, bars, trade, MNQ, { handle: "" }, false).parts).toEqual({ box: false, tags: false, path: false });
+    // The card's own choice wins, a part at a time
+    expect(cardView({ ...higher, parts: { box: true } }, bars, trade, MNQ, { handle: "" }, false).parts).toEqual({ box: true, tags: false, path: false });
+    // On the entry timeframe it is all there, and a choice to hide a part still holds
+    const own = newCard(trade, entry);
+    expect(cardView(own, cardBars(MINUTES, own), trade, MNQ, { handle: "" }, false).parts).toEqual({ box: true, tags: true, path: true });
+    expect(partsOf({ parts: { tags: false } }, {}, false)).toEqual({ box: true, tags: false, path: true });
+    // A trade held for hours starts on 5m: its 1m card, finer, shows the tool too
+    const long = { ...trade, exitTime: trade.entryTime + 3 * 3600 };
+    expect(entryTimeframe(long)).toBe("5m");
+    expect(showsTool("1m", long)).toBe(true);
+    expect(showsTool("15m", long)).toBe(false);
+  });
+  it("keeps only the choices that differ from what the card shows anyway", () => {
+    // Switched on away from the entry timeframe, then off again: nothing is left to hide it back on the entry one
+    const on = withParts({}, { box: true }, {}, true);
+    expect(on).toEqual({ box: true });
+    expect(withParts({ parts: on }, { box: false }, {}, true)).toBeUndefined();
+    // Hidden on the entry timeframe is a choice, and stays one
+    expect(withParts({}, { tags: false }, {}, false)).toEqual({ tags: false });
+    expect(withParts({ parts: { tags: false } }, { tags: true }, {}, false)).toBeUndefined();
+    // Other choices on the card are left as they are
+    expect(withParts({ parts: { path: false } }, { box: false }, {}, false)).toEqual({ path: false, box: false });
   });
   it("is shown or hidden on one card without touching another", () => {
     const bars = cardBars(MINUTES, card);
