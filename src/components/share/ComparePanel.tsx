@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { minutesAround, type HistorySource } from "@/lib/market/replayHistory";
 import { formatClock, barWallClock } from "@/lib/market/time";
 import { timeframeSeconds, type Bar, type Timeframe } from "@/lib/market/types";
-import { cardBars, indexAt, xAt, xOf, type Anchor, type CardGeometry, type CardTheme, type Mark, type ShareCard } from "@/lib/share/card";
+import { bodyWidth, cardBars, indexAt, xAt, xOf, type Anchor, type CardGeometry, type CardTheme, type Mark, type ShareCard } from "@/lib/share/card";
 import { closeSplits, compareMarkets, pspBox, findPsps, findSmts, moveWords, pspWords, readLine, smtWords, type LineRead, type OtherMarket, type PspFind, type SmtFind, type SmtRow } from "@/lib/share/smt";
 import { rgba } from "./paintCard";
 
@@ -111,7 +111,8 @@ export function paintPanes(ctx: CanvasRenderingContext2D, W: number, H: number, 
   ctx.fillRect(0, 0, W, H);
   const s = g.s;
   const each = H / Math.max(1, others.length);
-  const body = Math.max(2, g.slot * 0.62);
+  // The same width as the card's own candles above, so a candle here reads as the one over it
+  const body = bodyWidth(g);
   others.forEach((other, k) => {
     const top = k * each;
     ctx.fillStyle = th.faint;

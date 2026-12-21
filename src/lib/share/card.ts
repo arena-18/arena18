@@ -558,6 +558,19 @@ export function cardGeometry(view: Pick<CardView, "bars" | "trade"> & { room?: n
   return { s, W, H, pad, top, bottom, plot, n, slot: plot.w / n, lo: lo - span * 0.07, hi: hi + span * 0.07 };
 }
 
+/**
+ * How wide a candle's body is drawn: its share of the slot as the chart itself draws candles (21 Dec 2026, asked for:
+ * zoomed in to check the other markets, bodies stopped growing at a fixed width, and the gaps between them grew until
+ * the candles were hard to read against each other). The rule is the chart library's own, lightweight-charts'
+ * `optimalCandlestickWidth`: the whole slot less a share that grows with the spacing to a fifth, so four fifths of the
+ * slot once zoomed in. This app's part: never more than 86% of the slot, so small candles keep a gap on a picture.
+ */
+export function bodyWidth(g: Pick<CardGeometry, "slot" | "s">): number {
+  const spacing = g.slot / g.s;
+  const share = Math.min(0.86, 1 - (0.2 * Math.atan(Math.max(4, spacing) - 4)) / (Math.PI / 2));
+  return Math.max(2, g.slot * share);
+}
+
 /** The x of a candle's middle */
 export const xOf = (g: CardGeometry, index: number): number => g.plot.x + (index + 0.5) * g.slot;
 /** The x of a place among the candles (`indexAt`): 0 is the first candle's left edge, its middle a half */

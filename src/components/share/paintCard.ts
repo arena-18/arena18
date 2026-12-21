@@ -1,4 +1,5 @@
 import {
+  bodyWidth,
   cardGeometry,
   planText,
   halfPrice,
@@ -143,7 +144,7 @@ function candle(ctx: CanvasRenderingContext2D, g: CardGeometry, th: CardTheme, b
   }
   const up = close >= open;
   const x = xOf(g, i);
-  const width = Math.max(2, Math.min(g.slot * 0.66, 64 * g.s));
+  const width = bodyWidth(g);
   const top = yOf(g, Math.max(open, close));
   const bottom = yOf(g, Math.min(open, close));
   ctx.strokeStyle = up ? th.upLine : th.dnLine;

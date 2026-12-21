@@ -4,6 +4,7 @@ import { getSymbol } from "@/lib/market/symbols";
 import type { Bar } from "@/lib/market/types";
 import {
   beforeCard,
+  bodyWidth,
   cardBars,
   cardCandles,
   partsOf,
@@ -420,5 +421,20 @@ describe("the position tool on each card", () => {
     const other = cardView(newCard(trade, "1m"), bars, trade, MNQ, { handle: "" }, false);
     expect(hidden.parts.box).toBe(false);
     expect(other.parts.box).toBe(true);
+  });
+});
+
+describe("a candle's width on a card", () => {
+  it("is the chart's own share of its slot, however far the card is zoomed in (21 Dec 2026)", () => {
+    // Zoomed in: four fifths of the slot, where a fixed widest body once left gaps as wide as the candles
+    expect(bodyWidth({ slot: 108, s: 1 }) / 108).toBeCloseTo(0.8, 1);
+    expect(bodyWidth({ slot: 300, s: 1 }) / 300).toBeCloseTo(0.8, 2);
+    // The share only falls as the candles spread, as the chart's does, and small candles keep a gap
+    const shares = [3, 6, 12, 24, 60, 120].map((slot) => bodyWidth({ slot, s: 1 }) / slot);
+    for (let i = 1; i < shares.length; i++) expect(shares[i]).toBeLessThanOrEqual(shares[i - 1]);
+    expect(shares[0]).toBeCloseTo(0.86, 2);
+    // The same share at any scale of the canvas, and never thinner than can be seen
+    expect(bodyWidth({ slot: 216, s: 2 })).toBeCloseTo(bodyWidth({ slot: 108, s: 1 }) * 2, 6);
+    expect(bodyWidth({ slot: 1, s: 1 })).toBe(2);
   });
 });
