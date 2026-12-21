@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readRiskSyncKey, riskSyncBoxes, riskSyncDragTitle, riskSyncKey, riskSyncLines, tighterStop } from "@/components/trade/tradeLines";
+import { KEEP_REACH_PX, readRiskSyncKey, riskSyncBoxes, riskSyncDragOthers, riskSyncDragTitle, riskSyncKey, riskSyncLines, tighterStop } from "@/components/trade/tradeLines";
 import { getSymbol } from "@/lib/market/symbols";
 import type { Idea, IdeaLeg } from "@/lib/risksync/types";
 
@@ -56,7 +56,36 @@ describe("a running Risk-Sync trade's lines on the chart (11 Dec 2026)", () => {
     expect(by[riskSyncKey("rs-1", "sl")]).toMatchObject({ price: 7077, waiting: true });
     expect(by[riskSyncKey("rs-1", "tp")]).toMatchObject({ price: 6990.5, tone: "gain" });
     expect(by[riskSyncKey("rs-1", "tp")].title).toContain("+$865");
-    expect(by[riskSyncKey("rs-1", "sl")].drag?.snaps).toEqual([{ price: 7033.75, name: "BE" }]);
+    // The trade's stop catches break-even, and the last place that keeps leg 2: a tick short of its entry
+    expect(by[riskSyncKey("rs-1", "sl")].drag?.snaps).toEqual([
+      { price: 7033.75, name: "BE" },
+      { price: 7055.75, name: "keeps L2", reach: KEEP_REACH_PX },
+    ]);
+    // Leg 1's own stop sits on leg 2's entry, so any move of it cancels leg 2: it holds where it is
+    expect(by[riskSyncKey("rs-1", "own", 1)].drag?.snaps).toContainEqual({ price: 7055.5, name: "keeps L2", reach: KEEP_REACH_PX });
+  });
+
+  it("says what a dragged stop does to the entry still resting (21 Dec 2026)", () => {
+    const ideas = [idea({ legs: [leg({ stop: 7055.5 }), leg({ id: "l2", slot: 2, account: "topstepx:2", entry: 7055.5, status: "resting", fillPrice: null })] })];
+    const sl = riskSyncKey("rs-1", "sl");
+    const own = riskSyncKey("rs-1", "own", 1);
+    const entry = riskSyncKey("rs-1", "entry", 2);
+    // The trade's stop brought in but short of leg 2: it stays, and both tags say so
+    expect(riskSyncDragTitle(MES, ideas, sl, 7060, null)).toContain("L2 stays");
+    expect(riskSyncDragOthers(MES, ideas, sl, 7060)).toEqual([{ key: entry, title: "RS L2 SELL 4 · stays", tone: "muted" }]);
+    // To or past its entry: cancelled, in red on the entry's own tag
+    expect(riskSyncDragTitle(MES, ideas, sl, 7050, null)).toContain("cancels L2");
+    expect(riskSyncDragOthers(MES, ideas, sl, 7050)).toEqual([{ key: entry, title: "RS L2 SELL 4 · cancels here", tone: "loss" }]);
+    expect(riskSyncDragOthers(MES, ideas, sl, 7055.5)[0].tone).toBe("loss");
+    // Leg 1's own stop: where it is nothing changes, and moved at all it cancels leg 2
+    expect(riskSyncDragOthers(MES, ideas, own, 7055.5)[0].tone).toBe("muted");
+    expect(riskSyncDragTitle(MES, ideas, own, 7055.5, "keeps L2")).not.toContain("cancels");
+    expect(riskSyncDragOthers(MES, ideas, own, 7050)[0].tone).toBe("loss");
+    expect(riskSyncDragTitle(MES, ideas, own, 7050, null)).toContain("cancels L2");
+    // Caught at the place that keeps it, the tag says that once, and a target says nothing of the legs
+    expect(riskSyncDragTitle(MES, ideas, sl, 7055.75, "keeps L2")).toBe("RS SL 7,055.75 · keeps L2 · −$440");
+    expect(riskSyncDragOthers(MES, ideas, riskSyncKey("rs-1", "tp"), 7000)).toEqual([]);
+    expect(riskSyncDragTitle(MES, ideas, riskSyncKey("rs-1", "tp"), 7000, null)).not.toContain("L2");
   });
 
   it("draws the last leg in on the trade's own stop, once leg 1 is out", () => {

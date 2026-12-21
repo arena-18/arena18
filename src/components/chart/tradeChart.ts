@@ -63,7 +63,7 @@ import { PANEL_CANDLES } from "@/lib/htf/panels";
 import { IndicatorEngine } from "./indicatorEngine";
 import type { ChartHint } from "./indicatorPaint";
 import type { IndicatorInstance } from "@/lib/indicators/types";
-import { OrderLinesPrimitive, type FillMark, type OrderLine, type TradePath } from "./orderLines";
+import { OrderLinesPrimitive, type FillMark, type LineSaid, type OrderLine, type TradePath } from "./orderLines";
 import { NewsLayer } from "./newsLayer";
 import type { NewsMoment } from "@/lib/news/news";
 import { TradeBoxPrimitive, type TradeBox } from "./tradeBox";
@@ -73,7 +73,7 @@ import { gridLines, type GridMode } from "@/lib/chartLook";
 import { candleColorsOf, DEFAULT_STYLE, withAlpha, type ChartStyle, type LineDash } from "@/lib/chartStyle";
 import { CandleLayer } from "./candleLayer";
 
-export type { FillMark, OrderLine, TradePath } from "./orderLines";
+export type { FillMark, LineSaid, OrderLine, TradePath } from "./orderLines";
 
 // The Trade screen's chart: one market on one timeframe, its candles kept live, the position tool's box and the
 // account's working orders. It owns the chart library's instance; React only tells it what to show. Times are New York
@@ -143,8 +143,12 @@ export interface ChartCallbacks {
   onBox(box: PositionBox): void;
   /** What a working order's line says while it is dragged to `price` (`snap` names a level it caught) */
   orderDragTitle(key: string, price: number, snap: string | null): string;
+  /** What the other lines say while that one is dragged to `price`: an entry still resting that a stop there would cancel */
+  orderDragOthers?(key: string, price: number): LineSaid[];
   /** A working order's line let go at `price` */
   onOrderMove(key: string, price: number): void;
+  /** A finished trade's × was pressed (its box's key): with this, finished trades show an × under the pointer */
+  onTradeBoxClose?(key: string): void;
   /** The × on a line's tag was pressed */
   onOrderClose?(key: string): void;
   /** A right-click, a long press or the + by the price scale: the choices for that price */
@@ -308,6 +312,8 @@ export class TradeChart {
   private lineDrag: LineDrag | null = null;
   private readonly lineLayer = new OrderLinesPrimitive();
   private readonly tradeBoxLayer = new TradeBoxPrimitive();
+  private liveBoxes: TradeBox[] = [];
+  private doneBoxes: TradeBox[] = [];
   /** The price scale was framed on a trade (frameTrade), and when to let that go once no trade is left */
   private tradeFramed = false;
   private frameTimer: ReturnType<typeof setTimeout> | null = null;
@@ -847,8 +853,19 @@ export class TradeChart {
 
   /** The trades in this market as boxes: the one on now, one whose entry rests, and the day's finished ones (tradeBox.ts) */
   setTradeBoxes(boxes: TradeBox[]): void {
-    this.tradeBoxLayer.set(boxes);
+    this.liveBoxes = boxes;
+    this.tradeBoxLayer.set([...this.doneBoxes, ...boxes]);
     this.tradeChanged();
+  }
+
+  /**
+   * The day's finished trades in this market, kept up beside whatever is on now (21 Dec 2026: on a live chart a trade
+   * went as it closed, leaving its fills alone). Set apart from the trades on, which the page sets again at every price
+   */
+  setDoneBoxes(boxes: TradeBox[]): void {
+    this.doneBoxes = boxes;
+    this.tradeBoxLayer.closable = Boolean(this.callbacks.onTradeBoxClose);
+    this.tradeBoxLayer.set([...boxes, ...this.liveBoxes]);
   }
 
   /** US red news moments down the chart (newsLayer.ts); `now` the chart's moment, for which are out. [] takes them off */
@@ -1065,6 +1082,17 @@ export class TradeChart {
       if (own && own.id === this.selected && own.part !== "body") return this.startMoving(event, at, own);
     }
     if (this.draft || pointsFor(this.tool) > 0) return this.pressDraw(event, at);
+    // A finished trade's ×, shown while the pointer is on its header: the trade is put away (a finger's first tap on
+    // the header shows it)
+    const head = this.callbacks.onTradeBoxClose ? this.tradeBoxLayer.headerAt(at.x, at.y) : null;
+    if (head?.close) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.tradeBoxLayer.setHot(null);
+      this.callbacks.onTradeBoxClose?.(head.key);
+      return;
+    }
+    if (head && event.pointerType === "touch") this.tradeBoxLayer.setHot(head.key);
     // An × first: it sits on a line's tag, which would otherwise be grabbed
     const close = this.callbacks.onOrderClose ? this.lineLayer.closeAt(at.x, at.y) : null;
     if (close) {
@@ -1189,7 +1217,7 @@ export class TradeChart {
     if (this.nudging) clearTimeout(this.nudging.timer);
     const price = Number((from + by).toFixed(6));
     this.nudging = { line: this.nudging?.line.key === line.key ? this.nudging.line : line, price, timer: setTimeout(() => this.commitNudge(), NUDGE_MS) };
-    this.lineLayer.setMoving({ key: line.key, price, title: this.callbacks.orderDragTitle(line.key, price, null) });
+    this.lineLayer.setMoving({ key: line.key, price, title: this.callbacks.orderDragTitle(line.key, price, null), others: this.callbacks.orderDragOthers?.(line.key, price) });
     return true;
   }
 
@@ -1213,7 +1241,7 @@ export class TradeChart {
     let snap: string | null = null;
     for (const level of drag.line.drag?.snaps ?? []) {
       const at = this.candles.priceToCoordinate(level.price);
-      if (at !== null && Math.abs(at - y) <= R_CATCH_PX) {
+      if (at !== null && Math.abs(at - y) <= (level.reach ?? R_CATCH_PX)) {
         price = level.price;
         snap = level.name;
         break;
@@ -1230,7 +1258,7 @@ export class TradeChart {
       snap = wick.name;
     }
     drag.price = Number(price.toFixed(6));
-    this.lineLayer.setMoving({ key: drag.line.key, price: drag.price, title: this.callbacks.orderDragTitle(drag.line.key, drag.price, snap) });
+    this.lineLayer.setMoving({ key: drag.line.key, price: drag.price, title: this.callbacks.orderDragTitle(drag.line.key, drag.price, snap), others: this.callbacks.orderDragOthers?.(drag.line.key, drag.price) });
   }
 
   private readonly onDragEnd = () => this.endDrag();
@@ -1269,6 +1297,13 @@ export class TradeChart {
       this.container.style.cursor = "pointer";
       return;
     }
+    // A finished trade's header: under the pointer it says its dollars and shows its ×
+    const head = over && !this.draft && pointsFor(this.tool) === 0 ? this.tradeBoxLayer.headerAt(over.x, over.y) : null;
+    this.tradeBoxLayer.setHot(head?.key ?? null);
+    if (head?.close) {
+      this.container.style.cursor = "pointer";
+      return;
+    }
     if (this.hoverDraw(event)) return;
     const part = this.partUnder(event);
     this.boxLayer.setActive(part === "body" ? null : part);
@@ -1296,6 +1331,7 @@ export class TradeChart {
   };
 
   private readonly onLeave = () => {
+    this.tradeBoxLayer.setHot(null);
     this.ghost.set(null);
     this.indicators.paint.setPointer(null);
     this.callbacks.onPointer?.(null, null);

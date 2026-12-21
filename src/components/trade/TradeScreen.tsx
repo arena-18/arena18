@@ -42,7 +42,7 @@ import { LayoutsMenu } from "./LayoutsMenu";
 import { WorkspaceMenu } from "./WorkspaceMenu";
 import { DEFAULT_BUFFER, riskFor, setRiskFor, tradeSettings, type TradeSettings } from "./tradeSettings";
 import { SetupsBar } from "./SetupsBar";
-import { peekDown, peekUp, type Peek } from "./marketPeek";
+import { HOLD_TO_LOOK_MS, peekDown, peekUp, type Peek } from "./marketPeek";
 import { useFitBar } from "./fitBar";
 import { useLiveConfirm, useOneClick, setOneClick, type LiveAsk } from "./ConfirmLive";
 import { OrderCard, orderWords, type BoxOrder } from "./OrderCard";
@@ -69,12 +69,14 @@ import { Brand } from "@/components/Brand";
 import { PanelTab, useSlideDefault, useSlidePanel } from "./slidePanel";
 import { useTradePictures } from "./tradePictures";
 import { chartFocus } from "./chartFocus";
-import { closeAccountAsk, dragTitle, executionMarks, liveTradeBox, orderLines, PASS_KEY, passKey, passLines, priceChoices, readRiskSyncKey, riskSyncBoxes, riskSyncDragTitle, riskSyncLines, tighterStop } from "./tradeLines";
+import { closeAccountAsk, dragTitle, executionMarks, liveTradeBox, orderLines, PASS_KEY, passKey, passLines, priceChoices, readRiskSyncKey, riskSyncBoxes, riskSyncDragOthers, riskSyncDragTitle, riskSyncLines, tighterStop } from "./tradeLines";
 import { isLive } from "@/lib/risksync/ideaGroups";
 import { useRiskSyncIdeas } from "@/lib/risksync/client";
 import type { Idea } from "@/lib/risksync/types";
 import { riskSyncActions } from "@/lib/risksync/client";
 import type { PassRead } from "@/lib/risksync/passLine";
+import { fateRows, fatesShort, ideaStanding, movedNote, stopFates } from "@/lib/risksync/stopFates";
+import { setFinishedVenue, toggleFinished, useFinishedTrades, withoutBoxed } from "./finishedTrades";
 import {
   takeOff,
   openResult,
@@ -269,6 +271,14 @@ export function TradeScreen() {
   const planToKeep = (side: "long" | "short", firstStop: number) =>
     real ? { side, firstStop, autoBe: manageSettings.get().autoBe, trail: manageSettings.get().trail ?? "off", timeframe } : undefined;
   const [note, setNote] = useState<string | null>(null);
+  /** What a move just did to the legs still to go in ("L2's entry was cancelled"): said calmly, as nothing went wrong */
+  const [done, setDone] = useState<string | null>(null);
+  // It goes by itself: the trade's standing on the bar keeps saying where things are
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(null), 15_000);
+    return () => clearTimeout(timer);
+  }, [done]);
   const live = useRef({ broker, trade, info, symbol, real, ask: confirm.ask });
   live.current = { broker, trade, info, symbol, real, ask: confirm.ask };
 
@@ -395,6 +405,8 @@ export function TradeScreen() {
         ? (replayLines.current?.title(key, at) ?? "")
         : (riskSyncDragTitle(getSymbol(runningRef.current.find((i) => i.id === readRiskSyncKey(key)?.ideaId)?.symbol ?? live.current.symbol), runningRef.current, key, at, snap) ??
           dragTitle(live.current.info, live.current.broker, live.current.trade, key, at, snap)),
+    orderDragOthers: (key, at) =>
+      replayingRef.current ? [] : riskSyncDragOthers(getSymbol(runningRef.current.find((i) => i.id === readRiskSyncKey(key)?.ideaId)?.symbol ?? live.current.symbol), runningRef.current, key, at),
     onOrderMove: (key, at) => (replayingRef.current ? replayLines.current?.move(key, at) : void actions.current.moveLine(key, at)),
     onOrderClose: (key) => (replayingRef.current ? replayLines.current?.close(key) : void actions.current.closeLine(key)),
     onPriceMenu: setMenu,
@@ -430,6 +442,8 @@ export function TradeScreen() {
   }, [readyKey, symbol, replaying]);
   /** A market key held: the market to go back to once it is let go, with the box planned there (marketPeek.ts) */
   const peek = useRef<Peek<PositionBox | null> | null>(null);
+  /** When X went down, to tell a tap from a hold */
+  const xDown = useRef<number | null>(null);
   const boxRef = useRef(box);
   boxRef.current = box;
   useEffect(() => {
@@ -503,12 +517,19 @@ export function TradeScreen() {
     };
   }, [charts, active, paneMarkets, running, replaying, beat, phase]);
 
+  // The day's finished trades stay up as boxes on each chart (finishedTrades.ts, which each chart reads for its own
+  // market): whose they are goes by what this page trades now
+  useEffect(() => setFinishedVenue(ideasLive), [ideasLive]);
+  useEffect(() => () => setFinishedVenue(null), []);
+  const finished = useFinishedTrades(info, !replaying);
   const marks = useMemo(() => executionMarks(info, broker), [info, broker.fills]);
   useEffect(() => {
     if (!chartApi || replaying) return;
-    chartApi.setExecutions(marks.fills, marks.paths);
+    // X hides the fills with the finished trades; a trade drawn as a box needs no line of its own from entry to exit
+    if (settings.doneHidden) chartApi.setExecutions([], []);
+    else chartApi.setExecutions(marks.fills, withoutBoxed(marks.paths, finished.all));
     return () => chartApi.setExecutions([], []);
-  }, [chartApi, marks, phase, replaying]);
+  }, [chartApi, marks, phase, replaying, settings.doneHidden, finished.all]);
   // A box made live is not taken into the replay, nor one made there out of it
   useEffect(() => setBox(null), [replaying]);
 
@@ -583,21 +604,27 @@ export function TradeScreen() {
     if (moved.part === "own" && !tighterStop(idea.side, was ?? level, level)) {
       return setNote(`Leg ${moved.slot}'s stop is the next leg's entry, so it only moves closer. Drag the trade's own stop (RS SL) to move the last stop.`);
     }
+    // What the move does to the legs still to go in, said before it is sent and again once it is done (stopFates.ts)
+    const fates = target ? [] : stopFates(idea, level);
+    const gone = fates.filter((f) => f.fate === "cancelled").map((f) => `L${f.slot}`).join(" and ");
     if (!idea.paper) {
       const widens = !target && was !== null && !tighterStop(idea.side, was, level);
+      const words = target ? "Move the target" : widens ? "Widen the stop" : gone ? `Move the stop, cancel ${gone}` : "Move the stop";
       const go = await ask({
-        title: `${target ? "Move the target" : widens ? "Widen the stop" : "Move the stop"} on ${idea.side} ${idea.symbol}?`,
+        title: `${target ? "Move the target" : widens ? "Widen the stop" : gone ? `Move the stop and cancel ${gone}` : "Move the stop"} on ${idea.side} ${idea.symbol}?`,
         lines: [
           [target ? "Target" : "Stop", `${was === null ? "none" : formatPrice(was, market)} → ${formatPrice(level, market)}`],
+          ...fateRows(idea, fates, market),
           ["Accounts", `${new Set(idea.legs.map((l) => l.account)).size}`],
         ],
-        action: target ? "Move the target" : widens ? "Widen the stop" : "Move the stop",
+        action: words,
         tone: "warn",
       });
       if (!go) return;
     }
     const result = await riskSyncActions.reprice(idea.id, target ? { target: level } : { stop: level });
     setNote(result.ok ? null : result.error);
+    setDone(result.ok ? movedNote(fates, level, market) : null);
   };
 
   /** Asks before a real account's stop is moved further from the price; true to go ahead */
@@ -895,7 +922,12 @@ export function TradeScreen() {
     if (move.block || move.level === null) return setNote(move.block);
     if (idea) {
       const level = move.level;
-      return void riskSyncActions.reprice(idea.id, kind === "be" ? { stop: level } : { target: level }, kind === "be" ? "be" : "target").then((r) => setNote(r.ok ? null : r.error));
+      // Break-even is a stop moved too: a leg still to go in that it is past is cancelled, and the page says so
+      const fates = kind === "be" ? stopFates(idea, level) : [];
+      return void riskSyncActions.reprice(idea.id, kind === "be" ? { stop: level } : { target: level }, kind === "be" ? "be" : "target").then((r) => {
+        setNote(r.ok ? null : r.error);
+        setDone(r.ok ? movedNote(fates, level, info) : null);
+      });
     }
     if (kind === "be") void stopTo(move.level, true);
     else void targetTo(move.level);
@@ -963,8 +995,13 @@ export function TradeScreen() {
       };
     }
     const button = (label: string, title: string, kind: "be" | "r", move: Move): StripButton => ({ label, title, block: move.block, act: () => makeMove(kind, move) });
+    // On a trade with legs still to go in, break-even says what it does to them before it is pressed
+    const beSays = (move: Move) => {
+      const said = idea && move.level !== null ? fatesShort(stopFates(idea, move.level)) : null;
+      return said ? ` · ${said}` : "";
+    };
     const steps = moves && {
-      stops: [button("BE", "The stop to your entry · J", "be", moves.be), button("+1t", "The stop a tick past your entry · Shift+J", "be", moves.be1)],
+      stops: [button("BE", `The stop to your entry${beSays(moves.be)} · J`, "be", moves.be), button("+1t", `The stop a tick past your entry${beSays(moves.be1)} · Shift+J`, "be", moves.be1)],
       targets: [button("1R", "The target to 1R · U", "r", moves.r1), button("2R", "The target to 2R · Shift+U", "r", moves.r2)],
     };
     if (idea && steps) {
@@ -977,6 +1014,7 @@ export function TradeScreen() {
       const rule = idea.autoBe ? ({ at: idea.autoBe.atR, ticks: idea.autoBe.ticks } as AutoBreakEven) : null;
       const unfilled = idea.legs.some((l) => l.status === "resting" || l.status === "waiting");
       const accountsOn = new Set(idea.legs.map((l) => l.account)).size;
+      const standing = ideaStanding(idea, info);
       return {
         kind: "trade",
         side: idea.side,
@@ -984,6 +1022,7 @@ export function TradeScreen() {
         r: result.r,
         dollars: null,
         hover: result.dollars === null ? `${plural(accountsOn, "account")}` : `${formatMoney(result.dollars, true)} across ${plural(accountsOn, "account")}`,
+        standing: standing && { text: standing.text, detail: standing.detail, warn: standing.cancelled },
         ...steps,
         outs: [
           { label: "−1", title: `One contract off at market on ${said}`, block, act: () => void off("one") },
@@ -1069,7 +1108,8 @@ export function TradeScreen() {
       onNew: dropBox,
     };
   })();
-  const stripNote = note ?? error ?? (riskSyncOn ? (bridge?.error ?? null) : null) ?? (managing ? (managed?.problem ?? null) : null);
+  const problem = note ?? error ?? (riskSyncOn ? (bridge?.error ?? null) : null) ?? (managing ? (managed?.problem ?? null) : null);
+  const stripNote = problem ?? done;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1106,6 +1146,12 @@ export function TradeScreen() {
       } else if (event.code === "KeyR" && !event.shiftKey) {
         event.preventDefault();
         return tradeReplay.pick(!picking);
+      } else if (event.code === "KeyX" && !event.shiftKey) {
+        // X shows and hides the day's finished trades and the fills; held, only while held
+        event.preventDefault();
+        if (event.repeat) return;
+        xDown.current = event.timeStamp;
+        return toggleFinished();
       } else if (event.code === "KeyZ" && !event.shiftKey && !event.altKey) {
         // Z frames the prices on the trade planned or on; again puts the fit back (the rewind's desk has the key there)
         if (chart.current?.frameTrade()) event.preventDefault();
@@ -1149,6 +1195,12 @@ export function TradeScreen() {
       if (pick !== shown) setShown({ symbol: pick });
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "KeyX" && xDown.current !== null) {
+        const held = event.timeStamp - xDown.current;
+        xDown.current = null;
+        if (held >= HOLD_TO_LOOK_MS) toggleFinished();
+        return;
+      }
       const ended = peekUp(peek.current, event.code, event.timeStamp);
       peek.current = ended.peek;
       const back = ended.back;
@@ -1161,6 +1213,7 @@ export function TradeScreen() {
     // A key still down as the window loses the keyboard never comes up here: the chart stays where it is
     const onBlur = () => {
       peek.current = null;
+      xDown.current = null;
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
@@ -1373,7 +1426,7 @@ export function TradeScreen() {
           />
         )}
         <div ref={setBarHost} />
-        {!replaying && <OrderStrip state={strip} note={stripNote} onNote={() => { setNote(null); setError(null); }} />}
+        {!replaying && <OrderStrip state={strip} note={stripNote} calm={!problem} onNote={() => { setNote(null); setError(null); setDone(null); }} />}
       </div>
       {menu && (
         <PriceMenu

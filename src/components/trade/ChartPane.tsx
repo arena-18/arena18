@@ -30,12 +30,13 @@ import { panelCandlesOf } from "@/lib/htf/panels";
 import { BOOM_ID } from "@/lib/indicators/boom";
 import { usePersistentStore } from "@/lib/persistentStore";
 import { onThemeChange } from "@/lib/theme";
+import { useFinishedTrades } from "./finishedTrades";
 
 // One chart of the Trade screen. Each shows its market on its timeframe with its drawings; only the chart worked on
 // trades (its box, order lines and fills) and edits drawings. A press on another makes it the one worked on.
 
 /** What the page hears from its charts: the trading ones only from the chart worked on */
-export interface PaneHooks extends Pick<ChartCallbacks, "onBox" | "orderDragTitle" | "onOrderMove" | "onOrderClose" | "onPriceMenu"> {
+export interface PaneHooks extends Pick<ChartCallbacks, "onBox" | "orderDragTitle" | "orderDragOthers" | "onOrderMove" | "onOrderClose" | "onPriceMenu"> {
   onPhase(phase: ChartPhase): void;
   onLast(bar: Bar | null, change: number | null): void;
   /** The trader's pointer on a chart, for the others to follow */
@@ -135,8 +136,11 @@ export function ChartPane({
       onHover: setHover,
       onBox: (box) => mine() && hook().onBox(box),
       orderDragTitle: (key, at, snap) => hook().orderDragTitle(key, at, snap),
+      orderDragOthers: (key, at) => hook().orderDragOthers?.(key, at) ?? [],
       onOrderMove: (key, at) => mine() && hook().onOrderMove(key, at),
       onOrderClose: (key) => mine() && hook().onOrderClose?.(key),
+      // A finished trade put away from its header's ×: on the Trade page's charts only
+      ...(drawingsScope === "live" ? { onTradeBoxClose: (key: string) => doneRef.current.putAway(key) } : {}),
       onPriceMenu: (ask) => mine() && hook().onPriceMenu?.(ask),
       onPointer: (moment, price) => hook().onPointer(slot, moment, price),
       onView: (view) => hook().onView(slot, view),
@@ -190,6 +194,14 @@ export function ChartPane({
 
   // Live, or in the rewind each chart is built from its market's 1-minute history up to the moment
   const replaying = replayAt !== null;
+  // The day's finished trades in this market stay up on a live chart (finishedTrades.ts); the rewind and a backtest
+  // draw their own
+  const done = useFinishedTrades(info, liveCharts && !replaying);
+  const doneRef = useRef(done);
+  doneRef.current = done;
+  useEffect(() => {
+    chart?.setDoneBoxes(done.boxes);
+  }, [chart, done.boxes]);
   // The feed's minutes while they reach the moment, else the kept window around its day (an old day of a backtest)
   const { minutes, error: minutesError } = useReplayMinutes(replaying ? symbol : null, replayAt, history);
   // A daily or hourly chart's bars from before those minutes, joined on (null while they load)
@@ -359,6 +371,16 @@ export function ChartPane({
           </span>
         )}
         {news.chip && (active || !several) && <NewsChip moments={nearNews} now={newsNow} replay={replayAt !== null} />}
+        {done.hidden && (
+          <button
+            type="button"
+            onClick={done.show}
+            title="Today's finished trades in this market are not all shown. Press to show them again (X shows and hides them all)"
+            className="pointer-events-auto rounded border border-line bg-surface/90 px-1.5 text-muted hover:text-text"
+          >
+            {done.hidden} · Show
+          </button>
+        )}
         {legendRows.length > 0 && (
           <ul className="flex basis-full flex-col items-start gap-px">
             {legendRows.map((row) => (

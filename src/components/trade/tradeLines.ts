@@ -1,4 +1,4 @@
-import type { FillMark, OrderLine, TradePath } from "@/components/chart/tradeChart";
+import type { FillMark, LineSaid, OrderLine, TradePath } from "@/components/chart/tradeChart";
 import type { BrokerState, Order } from "@/lib/broker/types";
 import { formatMoney } from "@/lib/journal/stats";
 import { formatPrice, pnlForMove, roundToTick, type SymbolInfo } from "@/lib/market/symbols";
@@ -12,6 +12,7 @@ import type { LiveAsk } from "./ConfirmLive";
 import type { Idea } from "@/lib/risksync/types";
 import { ideaResult, isLive, oneTrade } from "@/lib/risksync/ideaGroups";
 import { inMarketContracts } from "@/lib/risksync/sizing";
+import { fatesShort, keepLegsStop, stopFates, type LegFate } from "@/lib/risksync/stopFates";
 
 // What the Trade page puts on its chart for the account: a line and tag for the position and each working order, the
 // fills and finished trades, what a dragged line says, and the choices for a price picked on the chart.
@@ -252,6 +253,9 @@ export function readRiskSyncKey(key: string): { ideaId: string; part: RiskSyncPa
   return ideaId && part ? { ideaId, part: part as RiskSyncPart, slot: slot === undefined ? null : Number(slot) } : null;
 }
 
+/** How near, in pixels, a dragged stop is held at the last place that keeps the legs still to go in */
+export const KEEP_REACH_PX = 12;
+
 /** Whether `level` is a tighter stop than `stop` for a trade that way */
 export const tighterStop = (side: "long" | "short", stop: number, level: number): boolean => (side === "long" ? level > stop : level < stop);
 
@@ -291,18 +295,25 @@ export function riskSyncLines(info: SymbolInfo, ideas: readonly Idea[], last: nu
     }
     // A leg in on a stop of its own (equal division: the next leg's entry)
     const beSnap = avg === null ? [] : [{ price: roundToTick(avg, tick), name: "BE" }];
+    // The last place a stop keeps the legs still to go in: a dragged stop holds there, so one is only cancelled on
+    // purpose. A leg's own stop sits on the next leg's entry already, so any move of it cancels that leg: it holds
+    // where it is
+    const keep = keepLegsStop(idea, tick);
+    const keepName = keep ? `keeps L${keep.slot}` : "";
     const own = new Map<number, Idea["legs"][number][]>();
     for (const leg of filled) if (leg.stop !== undefined && leg.stop !== idea.stop) own.set(leg.slot, [...(own.get(leg.slot) ?? []), leg]);
     for (const [slot, legs] of own) {
       const n = size(legs);
       const at = legs[0].stop!;
       const worthAt = signedDollars(legs.reduce((sum, l) => sum + pnlForMove(info, idea.side, l.fillPrice!, at, inMarketContracts(info, l)), 0));
-      lines.push({ key: riskSyncKey(idea.id, "own", slot), price: at, title: named(`L${slot} SL ${n} · ${worthAt}`), tone: "loss", drag: { snaps: beSnap } });
+      const hold = keep ? [{ price: at, name: keepName, reach: KEEP_REACH_PX }] : [];
+      lines.push({ key: riskSyncKey(idea.id, "own", slot), price: at, title: named(`L${slot} SL ${n} · ${worthAt}`), tone: "loss", drag: { snaps: [...beSnap, ...hold] } });
     }
     // The trade's shared stop: what the legs without a stop of their own rest on, and the last leg's once it is in
     const onShared = filled.filter((l) => l.stop === undefined || l.stop === idea.stop);
     const sharedWorth = onShared.length ? ` ${size(onShared)} · ${signedDollars(onShared.reduce((sum, l) => sum + pnlForMove(info, idea.side, l.fillPrice!, idea.stop, inMarketContracts(info, l)), 0))}` : "";
-    lines.push({ key: riskSyncKey(idea.id, "sl"), price: idea.stop, title: named(`SL${sharedWorth}`), tone: "loss", waiting: onShared.length === 0, drag: { snaps: beSnap } });
+    const holdShared = keep && tighterStop(idea.side, idea.stop, keep.price) ? [{ price: keep.price, name: keepName, reach: KEEP_REACH_PX }] : [];
+    lines.push({ key: riskSyncKey(idea.id, "sl"), price: idea.stop, title: named(`SL${sharedWorth}`), tone: "loss", waiting: onShared.length === 0, drag: { snaps: [...beSnap, ...holdShared] } });
     if (idea.target !== null) {
       const snaps = from === null || from === riskStop ? [] : [1, 1.5, 2, 3].map((r) => ({ price: targetAtR(from, riskStop, r, tick), name: `${r}R` }));
       lines.push({ key: riskSyncKey(idea.id, "tp"), price: idea.target, title: named(`TP${qty > 0 ? ` ${qty}` : ""}${money(idea.target)}`), tone: "gain", waiting: qty === 0, drag: { snaps } });
@@ -349,7 +360,19 @@ export function riskSyncBoxes(info: SymbolInfo, ideas: readonly Idea[], last: nu
   return boxes;
 }
 
-/** What a Risk-Sync line's tag says while it is dragged: "RS SL 7,060.00 · BE · −$90.00" */
+/**
+ * What a Risk-Sync stop line at `at` does to the legs still to go in. A leg's own stop left where it is (on the next
+ * leg's entry) moves nothing, so the trade's stop as it stands is what counts there
+ */
+export function fatesAt(idea: Idea, read: { part: RiskSyncPart; slot: number | null }, at: number): LegFate[] {
+  if (read.part === "own") {
+    const own = idea.legs.find((l) => l.slot === read.slot && l.stop !== undefined)?.stop;
+    if (own !== undefined && Math.abs(own - at) < 1e-9) return stopFates(idea, idea.stop);
+  }
+  return stopFates(idea, at);
+}
+
+/** What a Risk-Sync line's tag says while it is dragged: "RS SL 7,060.00 · BE · −$90.00 · cancels L2" */
 export function riskSyncDragTitle(info: SymbolInfo, ideas: readonly Idea[], key: string, at: number, snap: string | null): string | null {
   const read = readRiskSyncKey(key);
   const idea = read && ideas.find((i) => i.id === read.ideaId);
@@ -359,5 +382,27 @@ export function riskSyncDragTitle(info: SymbolInfo, ideas: readonly Idea[], key:
   // What the legs that level acts on would make there: every leg in for the target, a leg's own for its stop
   const legs = idea.legs.filter((l) => l.status === "filled" && l.fillPrice !== null && (read.part !== "own" || l.slot === read.slot));
   if (legs.length) bits.push(signedDollars(legs.reduce((sum, l) => sum + pnlForMove(info, idea.side, l.fillPrice!, at, inMarketContracts(info, l)), 0)));
+  // A stop: what it does to the legs still to go in, unless the level caught already says so
+  const fate = read.part === "tp" || read.part === "entry" || read.part === "pos" ? null : fatesShort(fatesAt(idea, read, at));
+  if (fate && !snap?.startsWith("keeps")) bits.push(fate);
   return bits.join(" · ");
+}
+
+/**
+ * What the entries still resting say while a Risk-Sync stop is dragged to `at`: red and "cancels here" once the stop
+ * is at or past a leg's entry, "stays" while it is short of it (stopFates.ts)
+ */
+export function riskSyncDragOthers(info: SymbolInfo, ideas: readonly Idea[], key: string, at: number): LineSaid[] {
+  const read = readRiskSyncKey(key);
+  const idea = read && ideas.find((i) => i.id === read.ideaId);
+  if (!read || !idea || (read.part !== "sl" && read.part !== "own")) return [];
+  const plain = oneTrade(idea.legs);
+  const name = plain ? (idea.paper ? "PAPER " : "") : idea.paper ? "RS PAPER " : "RS ";
+  return fatesAt(idea, read, at).flatMap((f): LineSaid[] => {
+    const legs = idea.legs.filter((l) => l.slot === f.slot && l.status === "resting");
+    if (!legs.length) return [];
+    const size = legs.reduce((sum, l) => sum + inMarketContracts(info, l), 0);
+    const order = `${plain ? "" : `L${f.slot} `}${idea.side === "long" ? "BUY" : "SELL"} ${size}`;
+    return [{ key: riskSyncKey(idea.id, "entry", f.slot), title: `${name}${order} · ${f.fate === "cancelled" ? "cancels here" : "stays"}`, tone: f.fate === "cancelled" ? "loss" : "muted" }];
+  });
 }

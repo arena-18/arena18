@@ -38,7 +38,7 @@ export interface TradeBox {
    * A Risk-Sync idea's legs past the first: where each goes in, and whether it has. Once the idea is out, each filled
    * leg's result in R at its own stop (13 Dec 2026, a backtest won by leg 2 read only "+1.00R")
    */
-  legs?: { slot: number; price: number; filled: boolean; r?: number | null }[];
+  legs?: { slot: number; price: number; filled: boolean; r?: number | null; /** Why it never went in, in place of "no fill": "cancelled 10:39" */ note?: string }[];
   /** A finished Risk-Sync idea: leg 1's own result in R at its own stop, named on its entry line */
   leadR?: number | null;
   /**
@@ -46,7 +46,32 @@ export interface TradeBox {
    * to break-even). Left out, no tick.
    */
   firstStop?: number | null;
+  /**
+   * A finished trade on a live chart (21 Dec 2026): every dollar it made, said in its header while the pointer is on it
+   * (the header reads in R alone otherwise), and where its stop sat as it went out when that was moved from the stop it
+   * went in with, which `stop` stays: the risk R is measured to
+   */
+  dollars?: number | null;
+  stopMoved?: number | null;
 }
+
+/** A finished trade's header as drawn: where it is, and its × while the pointer is on it */
+export interface BoxHeader {
+  key: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The ×'s left edge; null while it has none */
+  closeX: number | null;
+  /** What it says: the trade and how it ended, then where it stands, in the colour of its result */
+  title: string;
+  standing: string;
+  result: number;
+}
+
+/** The room a header's × takes */
+const CLOSE_W = 16;
 
 /** The least width a finished trade's box is drawn */
 const MIN_CLOSED_PX = 14;
@@ -69,11 +94,83 @@ export function tradeBoxSpan(box: Pick<TradeBox, "status" | "from" | "to">, xOf:
   return { left: from, right: Math.max(to, from + MIN_CLOSED_PX) };
 }
 
+const HEADER_PAD = 7;
+const HEADER_GAP = 8;
+
+/** A finished trade's header: a little faint, or whole while the pointer is on it, with its × */
+function paintHeader(ctx: CanvasRenderingContext2D, h: BoxHeader, colors: BoxColors, hot: boolean): void {
+  ctx.globalAlpha = hot ? 1 : 0.85;
+  ctx.fillStyle = colors.background;
+  ctx.strokeStyle = alpha(colors.text, hot ? 0.6 : 0.35);
+  ctx.lineWidth = 1;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.roundRect(h.x, h.y, h.w, h.h, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 11px ${colors.font}`;
+  ctx.fillStyle = colors.text;
+  ctx.fillText(h.title, h.x + HEADER_PAD, h.y + h.h / 2 + 0.5);
+  const titleW = ctx.measureText(h.title).width;
+  if (h.standing) {
+    ctx.font = `500 11px ${colors.font}`;
+    ctx.fillStyle = h.result > 0 ? colors.gain : h.result < 0 ? colors.loss : colors.text;
+    ctx.fillText(h.standing, h.x + HEADER_PAD + titleW + HEADER_GAP, h.y + h.h / 2 + 0.5);
+  }
+  if (h.closeX !== null) {
+    const cx = h.x + h.w - CLOSE_W / 2 - 3;
+    const cy = h.y + h.h / 2;
+    ctx.strokeStyle = alpha(colors.text, 0.7);
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(cx - 3, cy - 3);
+    ctx.lineTo(cx + 3, cy + 3);
+    ctx.moveTo(cx + 3, cy - 3);
+    ctx.lineTo(cx - 3, cy + 3);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * The finished trades' headers, over the candles so each reads whole (21 Dec 2026: drawn under them with the boxes, a
+ * candle cut through the words); the one under the pointer last. Where each goes is worked out with its box.
+ */
+class HeaderRenderer implements IPrimitivePaneRenderer {
+  constructor(private readonly owner: TradeBoxPrimitive) {}
+
+  draw(target: CanvasRenderingTarget2D): void {
+    const { colors, hot, headers } = this.owner;
+    if (!headers.length || !colors) return;
+    target.useMediaCoordinateSpace(({ context: ctx }) => {
+      for (const h of headers) if (h.key !== hot) paintHeader(ctx, h, colors, false);
+      const over = headers.find((h) => h.key === hot);
+      if (over) paintHeader(ctx, over, colors, true);
+    });
+  }
+}
+
+class HeaderView implements IPrimitivePaneView {
+  private readonly painter: HeaderRenderer;
+  constructor(owner: TradeBoxPrimitive) {
+    this.painter = new HeaderRenderer(owner);
+  }
+  zOrder() {
+    return "top" as const;
+  }
+  renderer(): IPrimitivePaneRenderer {
+    return this.painter;
+  }
+}
+
 class TradeBoxRenderer implements IPrimitivePaneRenderer {
   constructor(private readonly owner: TradeBoxPrimitive) {}
 
   draw(target: CanvasRenderingTarget2D): void {
     const { boxes, colors, series, xOf } = this.owner;
+    this.owner.headers = [];
     if (!boxes.length || !colors || !series || !xOf) return;
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const y = (price: number | null) => (price === null ? null : series.priceToCoordinate(price));
@@ -164,9 +261,15 @@ class TradeBoxRenderer implements IPrimitivePaneRenderer {
             continue;
           }
           hline(at, alpha(colors.text, leg.filled ? 0.7 : 0.4), leg.filled ? [] : [4, 3]);
-          legLabel(`L${leg.slot}${leg.filled ? "" : done ? " no fill" : " waiting"}`, leg.r, at, leg.filled);
+          legLabel(`L${leg.slot}${leg.filled ? "" : done ? ` ${leg.note ?? "no fill"}` : " waiting"}`, leg.r, at, leg.filled);
         }
         if (done && box.leadR !== undefined) legLabel("L1", box.leadR, entry, true);
+        // Where its stop sat as it went out, when it was moved: `stop` is the one R is measured to
+        const moved = done && box.stopMoved !== null && box.stopMoved !== undefined ? y(box.stopMoved) : null;
+        if (moved !== null && (stop === null || Math.abs(moved - stop) >= 2)) {
+          hline(moved, alpha(colors.loss, 0.7), [2, 3]);
+          legLabel("SL moved", null, moved, false);
+        }
 
         // A finished trade's path from its entry to its exit, dashed; one on now, a dotted line back to the candle it
         // went in on
@@ -195,38 +298,28 @@ class TradeBoxRenderer implements IPrimitivePaneRenderer {
         // A finished trade's header: what it was and how it ended, over the box's top left (a trade on is named by its lines)
         if (!done) continue;
         const top = Math.min(entry, stop ?? entry, tgt ?? entry, now ?? entry);
-        const standing = standingText(box.pnl, box.r);
+        // Under the pointer it says its dollars too, and can be put away
+        const hot = this.owner.hot === box.key;
+        const standing = standingText(hot ? (box.dollars ?? box.pnl) : box.pnl, box.r);
+        const closable = hot && this.owner.closable;
         ctx.font = `600 11px ${colors.font}`;
         const titleW = ctx.measureText(box.title).width;
         ctx.font = `500 11px ${colors.font}`;
         const standW = standing ? ctx.measureText(standing).width : 0;
-        const pad = 7;
-        const gap = standing ? 8 : 0;
-        const hw = pad * 2 + titleW + gap + standW;
-        const hx = Math.round(left) + 0.5;
+        const hw = HEADER_PAD * 2 + titleW + (standing ? HEADER_GAP : 0) + standW + (closable ? CLOSE_W : 0);
+        // Over the box's top left, kept out of the lane beside the last candle (where a trade is planned or on, and the
+        // higher-timeframe candles start): a trade that ended on the last candles is named leftwards
+        const laneNow = this.owner.lane?.(mediaSize.width) ?? null;
+        let hx = Math.round(left) + 0.5;
+        if (laneNow && hx <= laneNow.left && hx + hw > laneNow.left - 4) hx = Math.round(Math.max(2, laneNow.left - 4 - hw)) + 0.5;
         // Not over a trade planned or on in the lane beside it: named again once that one is out
         if (busy && hx + hw > busy.left - 4 && hx < busy.right) continue;
-        const hy = Math.round(Math.max(1, top - HEADER_H - 4)) + 0.5;
-        const sideTone = box.side === "long" ? colors.gain : colors.loss;
-        ctx.globalAlpha = done ? 0.75 : 1;
-        ctx.fillStyle = colors.background;
-        ctx.strokeStyle = done ? alpha(colors.text, 0.35) : sideTone;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(hx, hy, hw, HEADER_H, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.font = `600 11px ${colors.font}`;
-        ctx.fillStyle = done ? colors.text : sideTone;
-        ctx.fillText(box.title, hx + pad, hy + HEADER_H / 2 + 0.5);
-        if (standing) {
-          ctx.font = `500 11px ${colors.font}`;
-          ctx.fillStyle = (box.pnl ?? box.r ?? 0) > 0 ? colors.gain : (box.pnl ?? box.r ?? 0) < 0 ? colors.loss : colors.text;
-          ctx.fillText(standing, hx + pad + titleW + gap, hy + HEADER_H / 2 + 0.5);
-        }
-        ctx.globalAlpha = 1;
+        // Clear of the headers placed before it: two trades close together are named one over the other
+        let hy = Math.round(Math.max(1, top - HEADER_H - 4)) + 0.5;
+        const over = (at: number) => this.owner.headers.some((o) => hx < o.x + o.w + 4 && hx + hw + 4 > o.x && at < o.y + o.h + 2 && at + HEADER_H + 2 > o.y);
+        for (let tries = 0; tries < 6 && over(hy); tries++) hy = hy - HEADER_H - 3 >= 1 ? hy - HEADER_H - 3 : hy + (tries + 1) * (HEADER_H + 3);
+        // Painted over the candles (HeaderRenderer), so a candle never cuts its words
+        this.owner.headers.push({ key: box.key, x: hx, y: hy, w: hw, h: HEADER_H, closeX: closable ? hx + hw - CLOSE_W - 2 : null, title: box.title, standing, result: box.pnl ?? box.r ?? 0 });
       }
     });
   }
@@ -257,8 +350,30 @@ export class TradeBoxPrimitive implements ISeriesPrimitive<Time> {
   /** Whether a box is being planned in the lane now */
   planning: (() => boolean) | null = null;
 
+  /** The finished trades' headers as last drawn, for the pointer */
+  headers: BoxHeader[] = [];
+  /** The finished trade whose header the pointer is on */
+  hot: string | null = null;
+  /** Whether a finished trade can be put away from its header (a live chart's) */
+  closable = false;
+
+  /** The header at a point of the pane, and whether the point is on its × */
+  headerAt(x: number, y: number): { key: string; close: boolean } | null {
+    for (let i = this.headers.length - 1; i >= 0; i--) {
+      const h = this.headers[i];
+      if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return { key: h.key, close: h.closeX !== null && x >= h.closeX };
+    }
+    return null;
+  }
+
+  setHot(key: string | null): void {
+    if (key === this.hot) return;
+    this.hot = key;
+    this.requestUpdate?.();
+  }
+
   private requestUpdate: (() => void) | null = null;
-  private readonly views = [new TradeBoxView(this)];
+  private readonly views = [new TradeBoxView(this), new HeaderView(this)];
 
   attached(param: SeriesAttachedParameter<Time>): void {
     this.series = param.series;

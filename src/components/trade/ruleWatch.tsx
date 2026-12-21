@@ -47,8 +47,9 @@ export function useRuleWatch({ symbol, live, open, planning }: { symbol: string;
   }, [rules.length, planning]);
   // A real account's finished trades reach the journal as they are read, which only its own page did before: read as the
   // page opens, again as a trade ends, and every couple of minutes
+  // (whatever the rules: the charts draw the day's finished trades from the journal too, finishedTrades.ts, 21 Dec 2026)
   useEffect(() => {
-    if (!live || !counting) return;
+    if (!live) return;
     const read = () => void syncBrokerTrades(getRuntime().journal, 1).catch(() => undefined);
     const soon = setTimeout(read, 1500);
     const timer = setInterval(read, SYNC_MS);
@@ -56,7 +57,7 @@ export function useRuleWatch({ symbol, live, open, planning }: { symbol: string;
       clearTimeout(soon);
       clearInterval(timer);
     };
-  }, [live, counting, open]);
+  }, [live, open]);
   const date = tradeDate(at);
   const closed = useMemo((): Idea[] => {
     if (!counting) return [];

@@ -30,10 +30,17 @@ export interface OrderLine {
   waiting?: boolean;
   /** Not an order yet: a handle dragged to add one (a stop for a position with none) */
   ghost?: boolean;
-  /** Can be dragged, catching these levels within R_CATCH_PX */
-  drag?: { snaps: { price: number; name: string }[] };
+  /** Can be dragged, catching these levels within R_CATCH_PX, or within a level's own `reach` in pixels */
+  drag?: { snaps: { price: number; name: string; reach?: number }[] };
   /** Its tag has an ×; this says what pressing it does ("Cancel", "Flatten") */
   close?: string;
+}
+
+/** What another line says while one is dragged: a resting entry the dragged stop would cancel, or keep */
+export interface LineSaid {
+  key: string;
+  title: string;
+  tone: OrderLine["tone"];
 }
 
 /** A fill, marked where it happened */
@@ -138,21 +145,23 @@ class LinesRenderer implements IPrimitivePaneRenderer {
         .map((line) => {
           const over = o.moving?.key === line.key ? o.moving : null;
           const price = over ? over.price : line.price;
-          return { line, title: over ? over.title : line.title, y: series.priceToCoordinate(price) };
+          // A line the dragged one acts on says so, in the tone of what would happen to it
+          const said = over ? null : (o.moving?.others?.find((s) => s.key === line.key) ?? null);
+          return { line: said ? { ...line, tone: said.tone } : line, title: over ? over.title : said ? said.title : line.title, y: series.priceToCoordinate(price), said: !!said };
         })
-        .filter((l): l is { line: OrderLine; title: string; y: NonNullable<ReturnType<typeof series.priceToCoordinate>> } => l.y !== null);
-      for (const { line, y } of lines) {
-        const hot = o.hot === line.key || o.moving?.key === line.key || o.picked === line.key;
+        .filter((l): l is { line: OrderLine; title: string; y: NonNullable<ReturnType<typeof series.priceToCoordinate>>; said: boolean } => l.y !== null);
+      for (const { line, y, said } of lines) {
+        const hot = said || o.hot === line.key || o.moving?.key === line.key || o.picked === line.key;
         if (planning && !hot && plannedYs.some((p) => Math.abs(p - y) < TAG_STEP / 2)) continue;
         paintLevel(ctx, y, lane, width, toneOf(colors, line.tone), {
           weight: hot ? 2 : 1.25,
           dash: line.ghost || line.waiting ? [2, 3] : [],
           strength: line.ghost ? 0.55 : planning ? 0.4 : 1,
-          across: o.hot === line.key || o.moving?.key === line.key,
+          across: said || o.hot === line.key || o.moving?.key === line.key,
         });
       }
       // The position's tag stays on its line and the others step clear of it; with none, the entry still resting
-      const tagged = planning ? lines.filter((l) => o.moving?.key === l.line.key) : lines;
+      const tagged = planning ? lines.filter((l) => l.said || o.moving?.key === l.line.key) : lines;
       const held = tagged.findIndex((l) => l.line.tone === "text");
       const anchor = held >= 0 ? held : Math.max(0, tagged.findIndex((l) => l.line.tone === "muted"));
       const half = TAG_H / 2 + 3;
@@ -160,12 +169,12 @@ class LinesRenderer implements IPrimitivePaneRenderer {
       ctx.font = `500 11px ${colors.font}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      for (const [i, { line, title: said, y: lineY }] of tagged.entries()) {
+      for (const [i, { line, title: words, y: lineY, said }] of tagged.entries()) {
         const color = toneOf(colors, line.tone);
-        const hot = o.hot === line.key || o.moving?.key === line.key || o.picked === line.key;
+        const hot = said || o.hot === line.key || o.moving?.key === line.key || o.picked === line.key;
         const y = rows[i];
         const off = lineY < 0 ? "↑ " : lineY > mediaSize.height ? "↓ " : "";
-        const title = off + said;
+        const title = off + words;
         const w = tagWidth(ctx, title, !!line.drag) + (line.close ? CLOSE_W : 0);
         const left = Math.max(2, Math.min(lane.left + TAG_IN, width - w - 4));
         ctx.globalAlpha = line.ghost ? 0.7 : 1;
@@ -274,8 +283,8 @@ export class OrderLinesPrimitive implements ISeriesPrimitive<Time> {
   picked: string | null = null;
   /** The wick a dragged line has caught, in the pane's pixels */
   caught: { x: number; y: number } | null = null;
-  /** The line being dragged: where it is now and what it says */
-  moving: { key: string; price: number; title: string } | null = null;
+  /** The line being dragged: where it is now and what it says, and what the lines it acts on say meanwhile */
+  moving: { key: string; price: number; title: string; others?: LineSaid[] } | null = null;
   /** The line, and the ×, under the pointer */
   hot: string | null = null;
   hotClose: string | null = null;

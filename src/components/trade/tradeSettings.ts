@@ -50,6 +50,12 @@ export interface TradeSettings {
   riskByAccount?: Record<string, number>;
   /** Dollars past the risk a One account order may take to come closest to it (8 Dec 2026); DEFAULT_BUFFER when absent */
   buffer?: number;
+  /**
+   * The day's finished trades on the charts (finishedTrades.ts, 21 Dec 2026): all hidden with X, shown when absent,
+   * and those put away one by one from their ×, by box key, for the trading day they were put away on
+   */
+  doneHidden?: boolean;
+  doneAway?: { date: string; keys: string[] };
 }
 
 /** The order card's buffer when none is set: Risk-Sync's own default */

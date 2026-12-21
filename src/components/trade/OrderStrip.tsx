@@ -74,6 +74,11 @@ export interface StripTrade {
   dollars: string | null;
   /** On hover: every account's dollars */
   hover?: string;
+  /**
+   * A trade with legs: where each stands and the stop, always there ("L1 in · L2 cancelled 10:39 · stop 7,400.75"),
+   * the same in sentences on hover, and marked while a leg has been cancelled
+   */
+  standing?: { text: string; detail: string; warn: boolean } | null;
   stops: StripButton[];
   targets: StripButton[];
   outs: StripButton[];
@@ -316,6 +321,11 @@ function Parts({ state }: { state: StripState }) {
           ))}
         </Group>
         {state.add && <Small wide b={state.add} />}
+        {state.standing && (
+          <span role="status" title={state.standing.detail} className={`shrink-0 whitespace-nowrap font-mono text-[11px] ${state.standing.warn ? "text-warn" : "text-muted"}`}>
+            {state.standing.text}
+          </span>
+        )}
       </div>
       <More label={state.moreLabel}>{state.more}</More>
       <button type="button" disabled={!!state.flatten.block} onClick={state.flatten.act} title={state.flatten.block ?? state.flatten.title} className={`${main} min-w-20 border border-loss text-loss hover:bg-loss-bg hover:text-on-loss disabled:opacity-35`}>
@@ -326,7 +336,7 @@ function Parts({ state }: { state: StripState }) {
 }
 
 /** `note` is the last thing refused, over the strip rather than in it, so nothing in it moves */
-export function OrderStrip({ state, note, onNote }: { state: StripState; note?: string | null; onNote?(): void }) {
+export function OrderStrip({ state, note, onNote, calm }: { state: StripState; note?: string | null; onNote?(): void; /** The note says what was done, not what went wrong */ calm?: boolean }) {
   return (
     <div
       className="@container relative z-20 shrink-0 border-t border-line bg-surface"
@@ -336,7 +346,7 @@ export function OrderStrip({ state, note, onNote }: { state: StripState; note?: 
       onMouseDown={(event) => event.preventDefault()}
     >
       {note && (
-        <div role="alert" className="absolute bottom-full left-14 mb-2 flex max-w-[min(40rem,calc(100%-5rem))] items-start gap-2 rounded-md border border-loss bg-surface px-2.5 py-1.5 text-xs text-loss shadow-lg">
+        <div role={calm ? "status" : "alert"} className={`absolute bottom-full left-14 mb-2 flex max-w-[min(40rem,calc(100%-5rem))] items-start gap-2 rounded-md border bg-surface px-2.5 py-1.5 text-xs shadow-lg ${calm ? "border-warn text-warn" : "border-loss text-loss"}`}>
           {note}
           {onNote && (
             <button type="button" onClick={onNote} aria-label="Dismiss" className="shrink-0 leading-none text-muted hover:text-text">
