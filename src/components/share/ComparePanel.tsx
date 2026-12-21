@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { minutesAround, type HistorySource } from "@/lib/market/replayHistory";
 import { formatClock, barWallClock } from "@/lib/market/time";
 import { timeframeSeconds, type Bar, type Timeframe } from "@/lib/market/types";
-import { bodyWidth, cardBars, indexAt, xAt, xOf, type Anchor, type CardGeometry, type CardTheme, type Mark, type ShareCard } from "@/lib/share/card";
+import { formatPrice, getSymbol } from "@/lib/market/symbols";
+import { bodyWidth, cardBars, indexAt, paneBoxes, paneY, priceTicks, xAt, xOf, type Anchor, type CardGeometry, type CardTheme, type Mark, type PriceRange, type ShareCard } from "@/lib/share/card";
 import { closeSplits, compareMarkets, pspBox, findPsps, findSmts, moveWords, pspWords, readLine, smtWords, type LineRead, type OtherMarket, type PspFind, type SmtFind, type SmtRow } from "@/lib/share/smt";
-import { rgba } from "./paintCard";
+import { MONO, rgba } from "./paintCard";
 
 // The SMT and PSP check (8 Dec 2026): the other markets of the trade's group over the card's own candles. The editor's
 // bench stacks them under this market's candles on the same columns, with one crosshair through them all, so the
@@ -104,29 +105,29 @@ export const PSP_TONE = "#f59e0b";
 /**
  * The other markets' panes, stacked: each market's candles on its own price scale, in the very columns the card's
  * candles sit in above (`g` is the bench's geometry and `bars` this market's candles), so a candle here is under the
- * candle of the same time there. A dot under a candle says that market closed the other way on it.
+ * candle of the same time there. A dot under a candle says that market closed the other way on it. Each pane's prices
+ * are named down its right edge; `ranges` holds the panes whose scale was set by hand.
  */
-export function paintPanes(ctx: CanvasRenderingContext2D, W: number, H: number, g: CardGeometry, bars: readonly Bar[], timeframe: Timeframe, th: CardTheme, others: readonly OtherMarket[], lines: Record<string, PaneLine[]>, splits: readonly string[][]): void {
+export function paintPanes(ctx: CanvasRenderingContext2D, W: number, H: number, g: CardGeometry, bars: readonly Bar[], timeframe: Timeframe, th: CardTheme, others: readonly OtherMarket[], lines: Record<string, PaneLine[]>, splits: readonly string[][], ranges: Readonly<Record<string, PriceRange>> = {}): void {
   ctx.fillStyle = th.bg;
   ctx.fillRect(0, 0, W, H);
   const s = g.s;
   const each = H / Math.max(1, others.length);
   // The same width as the card's own candles above, so a candle here reads as the one over it
   const body = bodyWidth(g);
+  const boxes = paneBoxes(H, s, others, ranges);
   others.forEach((other, k) => {
     const top = k * each;
     ctx.fillStyle = th.faint;
     ctx.fillRect(0, top, W, Math.max(1, s));
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const b of other.bars) {
-      if (b.low < lo) lo = b.low;
-      if (b.high > hi) hi = b.high;
-    }
-    if (!Number.isFinite(lo)) return;
-    const inner = { y: top + 34 * s, h: each - 62 * s };
-    const span = hi - lo || 1;
-    const y = (p: number) => inner.y + ((hi - p) / span) * inner.h;
+    const box = boxes.find((b) => b.symbol === other.symbol);
+    if (!box) return;
+    const y = (p: number) => paneY(box, p);
+    // Candles stretched past the pane stop at its edges, clear of the pane above and of its own row of dots
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top + 2 * s, W, each - 26 * s);
+    ctx.clip();
     for (const b of other.bars) {
       const column = Math.floor(indexAt(bars, timeframe, b.time));
       if (column < 0 || column >= g.n) continue;
@@ -144,14 +145,6 @@ export function paintPanes(ctx: CanvasRenderingContext2D, W: number, H: number, 
       ctx.fillRect(cx - body / 2, bodyTop, body, tall);
       ctx.strokeRect(cx - body / 2, bodyTop, body, tall);
     }
-    // Candles this market closed the other way on
-    ctx.fillStyle = PSP_TONE;
-    splits.forEach((against, column) => {
-      if (!against.includes(other.symbol)) return;
-      ctx.beginPath();
-      ctx.arc(xOf(g, column), top + each - 14 * s, 4.5 * s, 0, Math.PI * 2);
-      ctx.fill();
-    });
     for (const line of lines[other.symbol] ?? []) {
       const ax = xAt(g, indexAt(bars, timeframe, line.a.t));
       const bx = xAt(g, indexAt(bars, timeframe, line.b.t));
@@ -172,6 +165,28 @@ export function paintPanes(ctx: CanvasRenderingContext2D, W: number, H: number, 
         ctx.fill();
       }
     }
+    // Its price scale: round prices down the right edge. Dragged, it stretches this market's candles
+    const info = getSymbol(other.symbol);
+    ctx.font = `500 ${19 * s}px ${MONO}`;
+    ctx.fillStyle = th.muted;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const price of priceTicks(box.range, info.tickSize, 3)) {
+      const py = y(price);
+      if (py < top + 16 * s || py > top + each - 34 * s) continue;
+      ctx.fillText(formatPrice(price, info), W - g.pad, py);
+    }
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.restore();
+    // Candles this market closed the other way on
+    ctx.fillStyle = PSP_TONE;
+    splits.forEach((against, column) => {
+      if (!against.includes(other.symbol)) return;
+      ctx.beginPath();
+      ctx.arc(xOf(g, column), top + each - 14 * s, 4.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+    });
   });
 }
 
@@ -240,6 +255,10 @@ export function ComparePanel({ symbol, card, compare, read, pointed, onPoint, on
             </p>
             <p>
               <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: PSP_TONE }} />A dot under a candle: that market closed the other way from {symbol} on it.
+            </p>
+            <p>
+              Each market has its prices at the right, as the chart does: drag them up to stretch its candles taller, down to squeeze them, and drag the candles themselves up or down to move them. Double-click the prices to fit the candles
+              again. F is full screen.
             </p>
             {loading.length > 0 && <p>Loading {loading.join(", ")}…</p>}
             {missing.length > 0 && <p>No candles of {missing.join(", ")} for this stretch.</p>}

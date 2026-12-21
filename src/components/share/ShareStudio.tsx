@@ -28,11 +28,15 @@ import {
   newCard,
   newId,
   nextStep,
+  paneBoxes,
   panWindow,
   pointAt,
   QUICK_LABELS,
   resultText,
+  scaledRange,
+  shiftedRange,
   straightened,
+  stretchedRange,
   STYLE_NAMES,
   tfLabel,
   THEMES,
@@ -53,12 +57,14 @@ import {
   type MarkPart,
   type MarkType,
   type Measure,
+  type PriceRange,
   type ShareCard,
   type ShareLook,
   type ShareTrade,
   type Tone,
   type ViewMark,
 } from "@/lib/share/card";
+import type { OtherMarket } from "@/lib/share/smt";
 import { ComparePanel, paintPanes, paneLines, pspBox, pspMark, readOf, smtMark, useCompare, type Compare, type PaneLine } from "./ComparePanel";
 import { download } from "./exportVideo";
 import { paintCard } from "./paintCard";
@@ -151,6 +157,33 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
   const [adding, setAdding] = useState(false);
   // A found SMT pointed at in the SMT check, shown faintly on the card, and the moment under the pointer for its minis
   const [pointed, setPointed] = useState<string | null>(null);
+  // Full screen (21 Dec 2026, asked for "extra space so i can mark the chart well"): the panels at the right and the
+  // strip of cards put away, so the card or the bench takes the window, and the browser's own full screen asked for
+  // (the whole page, so nothing the studio opens is left behind it). Where the browser says no, the panels still go.
+  const [full, setFull] = useState(false);
+  const tookScreen = useRef(false);
+  const fullScreen = useCallback((on: boolean) => {
+    setFull(on);
+    if (on) {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().then(() => (tookScreen.current = true), () => undefined);
+    } else if (tookScreen.current) {
+      tookScreen.current = false;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    }
+  }, []);
+  useEffect(() => {
+    // Esc in the browser's full screen never reaches the page: leaving it there brings the panels back too
+    const onChange = () => {
+      if (document.fullscreenElement || !tookScreen.current) return;
+      tookScreen.current = false;
+      setFull(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      if (tookScreen.current && document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    };
+  }, []);
 
   // The cards as they stand, ahead of the next render, so quick pointer moves build on each other
   const latest = useRef(cards);
@@ -280,6 +313,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
         if (adding) return setAdding(false);
         if (selected) return setSelected(null);
         if (tool !== "select") return setTool("select");
+        if (full) return fullScreen(false);
         return onClose();
       }
       if (tab !== "cards") return;
@@ -292,6 +326,10 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
       if (event.key.toLowerCase() === "s") {
         event.preventDefault();
         return shareLook.set((was) => ({ ...was, compare: !was.compare }));
+      }
+      if (event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        return fullScreen(!full);
       }
       if ((event.key === "Delete" || event.key === "Backspace") && current) {
         event.preventDefault();
@@ -312,7 +350,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [adding, card.id, card.timeframe, duplicate, info.tickSize, onClose, removeMark, selected, step, tab, tool, updateMark]);
+  }, [adding, card.id, card.timeframe, duplicate, full, fullScreen, info.tickSize, onClose, removeMark, selected, step, tab, tool, updateMark]);
 
   const setLook = (change: Partial<ShareLook>) => shareLook.set((was) => ({ ...was, ...change }));
   /** Shows or hides a part of the position tool on this card alone */
@@ -458,6 +496,20 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
             )}
           </div>
         )}
+        {tab === "cards" && (
+          <button
+            type="button"
+            aria-pressed={full}
+            aria-label={full ? "Leave full screen" : "Full screen"}
+            title={full ? "Bring the panels back (F or Esc)" : "Full screen: the panels put away, for room to mark the chart (F)"}
+            onClick={() => fullScreen(!full)}
+            className={`flex h-7 w-7 items-center justify-center rounded-md ${full ? "bg-accent text-accent-text" : "text-muted hover:bg-surface-2 hover:text-text"}`}
+          >
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {full ? <path d="M6 2.5V6H2.5M10 2.5V6h3.5M6 13.5V10H2.5M10 13.5V10h3.5" /> : <path d="M2.5 6V2.5H6M13.5 6V2.5H10M2.5 10v3.5H6M13.5 10v3.5H10" />}
+            </svg>
+          </button>
+        )}
         <button type="button" onClick={onClose} aria-label="Close the share studio" className="rounded-md px-2 py-1 text-lg leading-none text-muted hover:text-text">
           ×
         </button>
@@ -530,7 +582,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
               symbol={trade.symbol}
             />
 
-            {look.compare && (
+            {look.compare && !full && (
               <ComparePanel
                 symbol={trade.symbol}
                 card={card}
@@ -548,7 +600,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
               />
             )}
 
-            <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-line bg-surface">
+            <aside className={`w-72 shrink-0 flex-col overflow-y-auto border-l border-line bg-surface ${full ? "hidden" : "flex"}`}>
               {mark ? (
                 <Group
                   title={MARK_NAMES[mark.type]}
@@ -745,7 +797,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
                   </Group>
                   <Group title="Keys">
                     <p className="text-xs leading-relaxed text-muted">
-                      V L A H R M D T P N pick a tool, S opens the SMT check. Ends catch a candle's open, high, low or close; hold ⌘ to place freely, Shift for a straight line. Scroll to zoom, drag an empty spot to pan. ⌫ deletes, ⌘D
+                      V L A H R M D T P N pick a tool, S opens the SMT check, F is full screen. Ends catch a candle's open, high, low or close; hold ⌘ to place freely, Shift for a straight line. Scroll to zoom, drag an empty spot to pan. ⌫ deletes, ⌘D
                       duplicates, ⌘Z undoes, arrows nudge.
                     </p>
                   </Group>
@@ -754,7 +806,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
             </aside>
           </div>
 
-          <div className="flex h-28 shrink-0 items-center gap-2 overflow-x-auto border-t border-line bg-surface px-3" aria-label="The story: cards in the order they play">
+          <div className={`h-28 shrink-0 items-center gap-2 overflow-x-auto border-t border-line bg-surface px-3 ${full ? "hidden" : "flex"}`} aria-label="The story: cards in the order they play">
             {views.map((v, i) => {
               const last = i === views.length - 1;
               return (
@@ -864,8 +916,21 @@ const CURSORS: Partial<Record<MarkPart, string>> = { body: "move", at: "ew-resiz
 
 type Drag =
   | { kind: "mark"; id: string; part: MarkPart; from: Anchor; start: Mark; moved: boolean }
-  | { kind: "pan"; x: number; from: number; to: number; moved: boolean }
+  | { kind: "pan"; x: number; y: number; from: number; to: number; moved: boolean; pane: Pane | null; byHand: boolean; way: "time" | "price" | "both" | null }
+  | { kind: "scale"; y: number; pane: Pane }
   | { kind: "draw"; x: number; y: number };
+
+/** A market's pane in the bench, on its canvas: where its prices run (the top price's y and the height to the bottom one's) and the prices shown */
+interface Pane {
+  market: string;
+  y: number;
+  h: number;
+  range: PriceRange;
+}
+
+const NO_MARKETS: OtherMarket[] = [];
+/** A drag in the bench goes the way it first moves this far (canvas pixels, two a screen pixel) */
+const PAN_START = 12;
 
 /** The card being worked on: painted, and drawn on with the pointer */
 function Stage({ card, view, own, look, info, fonts, tool, selected, hint, startOf, onSelect, onTool, onCard, onRemember, ghost, bench, symbol }: StageProps) {
@@ -876,8 +941,13 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
   const [box, setBox] = useState({ w: 900, h: 640 });
   // The candle the crosshair is on, in the bench
   const [cross, setCross] = useState<number | null>(null);
-  const others = bench?.compare.others ?? [];
+  const others = bench?.compare.others ?? NO_MARKETS;
   const count = Math.min(3, others.length);
+  const benched = !!bench;
+  // Each market's price scale once set by hand, by its symbol (card.ts PriceRange): the bench alone, never the card
+  const [ranges, setRanges] = useState<Record<string, PriceRange>>({});
+  // The pointer is over a price scale: the bench's own, or one of the panes under it
+  const [onScale, setOnScale] = useState<"own" | "panes" | null>(null);
   // The bench is as wide as the stage; the card is fitted inside it
   const benchW = Math.max(320, box.w - 32);
   const benchH = Math.max(160, Math.floor((box.h - 44) * BENCH_SHARE[count]));
@@ -891,7 +961,52 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
   const [hovered, setHovered] = useState<{ id: string; part: MarkPart } | null>(null);
   const drag = useRef<Drag | null>(null);
   const wheeled = useRef(0);
-  const g = useMemo(() => cardGeometry(view, W, H, bare), [view, W, H, bare]);
+  const ownRange = benched ? (ranges[symbol] ?? null) : null;
+  const g = useMemo(() => cardGeometry(view, W, H, bare, ownRange), [view, W, H, bare, ownRange]);
+  const panesH = paneH * count * 2;
+  // Right of the candles is each pane's price scale
+  const scaleX = g.plot.x + g.plot.w + 6 * g.s;
+  const ownPane = (): Pane => ({ market: symbol, y: g.plot.y, h: g.plot.h, range: { lo: g.lo, hi: g.hi } });
+  const otherPane = (y: number): Pane | null => {
+    const found = paneBoxes(panesH, g.s, others.slice(0, count), ranges).find((b) => y >= b.top && y < b.top + b.each);
+    return found ? { market: found.symbol, y: found.y, h: found.h, range: found.range } : null;
+  };
+  /** Sets a market's prices by hand: never fewer than four ticks of them */
+  const setRange = (market: string, next: PriceRange) => {
+    if (!Number.isFinite(next.lo) || !Number.isFinite(next.hi) || next.hi - next.lo < getSymbol(market).tickSize * 4) return;
+    setRanges((was) => ({ ...was, [market]: next }));
+  };
+  /** Back to fitting its candles, as a double click on the chart's price scale */
+  const fitAgain = (market: string) => setRanges(({ [market]: _was, ...rest }) => rest);
+  /** A point of the canvas a pointer event is on, in that canvas's own pixels */
+  const onCanvas = (event: { clientX: number; clientY: number; currentTarget: EventTarget }) => {
+    const el = event.currentTarget as HTMLCanvasElement;
+    const rect = el.getBoundingClientRect();
+    return { x: ((event.clientX - rect.left) * el.width) / rect.width, y: ((event.clientY - rect.top) * el.height) / rect.height };
+  };
+  /**
+   * A drag on an empty spot. On the card it pans the candles. In the bench it is the chart's: a pane still fitting its
+   * candles goes the way the drag first moves, sideways through time or up and down through its prices (which sets its
+   * scale by hand); one already set by hand moves both ways at once.
+   */
+  const panTo = (d: Extract<Drag, { kind: "pan" }>, x: number, y: number) => {
+    const dx = x - d.x;
+    const dy = y - d.y;
+    if (!d.way) {
+      if (!d.pane) {
+        if (Math.abs(dx) / g.slot < 0.5) return;
+        d.way = "time";
+      } else {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < PAN_START) return;
+        d.way = d.byHand ? "both" : Math.abs(dy) > Math.abs(dx) ? "price" : "time";
+      }
+      if (d.way !== "price") onRemember();
+    }
+    d.moved = true;
+    if (d.way !== "price") onCard((c) => ({ ...c, ...panWindow({ from: d.from, to: d.to, timeframe: c.timeframe }, -dx / g.slot) }), false);
+    if (d.way !== "time" && d.pane) setRange(d.pane.market, shiftedRange(d.pane.range, (dy / d.pane.h) * (d.pane.range.hi - d.pane.range.lo)));
+  };
+  const scaleTo = (d: Extract<Drag, { kind: "scale" }>, y: number) => setRange(d.pane.market, stretchedRange(d.pane.range, d.pane.h, d.y - d.pane.y, y - d.pane.y));
 
   useEffect(() => {
     const el = wrap.current;
@@ -923,14 +1038,14 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
     if (!ctx) return;
     // In the bench, a dot under each candle some market closed the other way on
     const ticks = bench ? bench.compare.splits.flatMap((against, index) => (against.length ? [{ index, color: PSP_DOT }] : [])) : undefined;
-    paintCard(ctx, W, H, view, THEMES[look.style], { ...showFor(look, view, own), selected, hovered: hovered?.id ?? null, draft: draftView, ghost: ghostView, caught, bare, ticks });
-  }, [view, look, own, W, H, selected, hovered, draftView, ghostView, caught, fonts, bare, bench]);
+    paintCard(ctx, W, H, view, THEMES[look.style], { ...showFor(look, view, own), selected, hovered: hovered?.id ?? null, draft: draftView, ghost: ghostView, caught, bare, ticks, prices: ownRange });
+  }, [view, look, own, W, H, selected, hovered, draftView, ghostView, caught, fonts, bare, bench, ownRange]);
 
   useEffect(() => {
     const ctx = panes.current?.getContext("2d");
     if (!ctx || !bench) return;
-    paintPanes(ctx, W, paneH * count * 2, g, view.bars, card.timeframe, THEMES[look.style], others.slice(0, count), bench.lines, bench.compare.splits);
-  }, [bench, W, paneH, count, g, view.bars, card.timeframe, look.style, fonts]); // eslint-disable-line react-hooks/exhaustive-deps
+    paintPanes(ctx, W, panesH, g, view.bars, card.timeframe, THEMES[look.style], others.slice(0, count), bench.lines, bench.compare.splits, ranges);
+  }, [bench, W, paneH, count, g, view.bars, card.timeframe, look.style, fonts, ranges]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The candle column under a pointer, on this market's canvas or the panes under it */
   const columnAt = (event: { clientX: number; currentTarget: Element }): number | null => {
@@ -975,16 +1090,24 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
     event.currentTarget.setPointerCapture(event.pointerId);
     const { x, y } = at(event);
     const free = event.metaKey || event.ctrlKey;
+    // In the bench the prices at the right are the chart's price scale: dragged, they stretch the candles
+    const overScale = benched && x >= scaleX;
     if (tool === "select") {
       const hit = hitMark(view.marks, g, x, y, selected, grab);
       if (hit) {
         onSelect(hit.id);
         const start = card.marks.find((m) => m.id === hit.id)!;
         drag.current = { kind: "mark", id: hit.id, part: hit.part, from: point(x, y, true).anchor, start, moved: false };
+      } else if (overScale) {
+        drag.current = { kind: "scale", y, pane: ownPane() };
       } else {
         onSelect(null);
-        drag.current = { kind: "pan", x, from: card.from, to: card.to, moved: false };
+        drag.current = { kind: "pan", x, y, from: card.from, to: card.to, moved: false, pane: benched ? ownPane() : null, byHand: !!ownRange, way: null };
       }
+      return;
+    }
+    if (overScale) {
+      drag.current = { kind: "scale", y, pane: ownPane() };
       return;
     }
     if (tool === "psp") {
@@ -1014,11 +1137,15 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
     const free = event.metaKey || event.ctrlKey;
     const d = drag.current;
     if (!d) {
+      const overScale = benched && x >= scaleX;
       if (tool === "select") {
         const hit = hitMark(view.marks, g, x, y, selected, grab);
         setHovered((was) => (was?.id === hit?.id && was?.part === hit?.part ? was : hit));
+        setOnScale(overScale && !hit ? "own" : null);
         return;
       }
+      setOnScale(overScale ? "own" : null);
+      if (overScale) return;
       if (tool === "psp") {
         // The box it would make, shown round the candle under the pointer
         setDraft(pspAt(x));
@@ -1040,14 +1167,8 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
       });
       return;
     }
-    if (d.kind === "pan") {
-      const candles = -(x - d.x) / g.slot;
-      if (!d.moved && Math.abs(candles) < 0.5) return;
-      if (!d.moved) onRemember();
-      d.moved = true;
-      onCard((c) => ({ ...c, ...panWindow({ from: d.from, to: d.to, timeframe: c.timeframe }, candles) }), false);
-      return;
-    }
+    if (d.kind === "scale") return scaleTo(d, y);
+    if (d.kind === "pan") return panTo(d, x, y);
     if (!d.moved) onRemember();
     d.moved = true;
     const whole = d.part === "body";
@@ -1073,12 +1194,20 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
     setCaught(null);
   };
 
-  // The wheel zooms about the candle under the pointer; sideways, or with Shift, it pans
+  // The wheel zooms about the candle under the pointer; sideways, or with Shift, it pans. In the bench it works over
+  // the other markets too, and over a price scale, or with ⌥ held, it stretches that market's candles about the pointer
   useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
+    const els = [canvas.current, benched ? panes.current : null].filter((el): el is HTMLCanvasElement => !!el);
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      const el = event.currentTarget as HTMLCanvasElement;
+      const { x, y } = onCanvas(event as WheelEvent & { currentTarget: EventTarget });
+      const turn = Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.004);
+      if (benched && (event.altKey || x >= scaleX)) {
+        const pane = el === canvas.current ? ownPane() : otherPane(y);
+        if (pane) setRange(pane.market, scaledRange(pane.range, pane.range.hi - ((y - pane.y) / pane.h) * (pane.range.hi - pane.range.lo), turn));
+        return;
+      }
       const now = performance.now();
       if (now - wheeled.current > 700) onRemember();
       wheeled.current = now;
@@ -1088,16 +1217,16 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
         onCard((c) => ({ ...c, ...panWindow(c, Math.abs(move) < 1 ? Math.sign(move) : move) }), false);
         return;
       }
-      const box = el.getBoundingClientRect();
-      const x = ((event.clientX - box.left) * W) / box.width;
       const about = timeAt(view.bars, card.timeframe, Math.max(0, Math.min(g.n, (x - g.plot.x) / g.slot)));
-      onCard((c) => ({ ...c, ...zoomWindow(c, about, Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.004)) }), false);
+      onCard((c) => ({ ...c, ...zoomWindow(c, about, turn) }), false);
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [W, card.timeframe, fit, g, onCard, onRemember, view.bars]);
+    for (const el of els) el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      for (const el of els) el.removeEventListener("wheel", onWheel);
+    };
+  }, [W, card.timeframe, fit, g, onCard, onRemember, view.bars, benched, ranges, panesH, count, others]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pointer = tool !== "select" ? "crosshair" : hovered ? (CURSORS[hovered.part] ?? "crosshair") : "grab";
+  const pointer = onScale === "own" ? "ns-resize" : tool !== "select" ? "crosshair" : hovered ? (CURSORS[hovered.part] ?? "crosshair") : "grab";
   const surface = (
     <canvas
       ref={canvas}
@@ -1106,7 +1235,8 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onPointerLeave={() => (setCross(null), !drag.current && (setHovered(null), tool === "psp" && setDraft(null), !draft && setCaught(null)))}
+      onPointerLeave={() => (setCross(null), setOnScale(null), !drag.current && (setHovered(null), tool === "psp" && setDraft(null), !draft && setCaught(null)))}
+      onDoubleClick={(event) => benched && at(event).x >= scaleX && fitAgain(symbol)}
       aria-label={bench ? `${symbol}'s candles on ${view.tf}, to mark up. ${hint}` : `The ${view.tf} card. ${hint}`}
       className={`block touch-none ${bench ? "rounded-t-md" : "rounded-md shadow-lg"}`}
       style={{ width: W * fit, height: H * fit, cursor: pointer }}
@@ -1133,15 +1263,37 @@ function Stage({ card, view, own, look, info, fonts, tool, selected, hint, start
         <canvas
           ref={panes}
           width={W}
-          height={paneH * count * 2}
-          onPointerMove={(event) => setCross(columnAt(event))}
-          onPointerLeave={() => setCross(null)}
+          height={panesH}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            const { x, y } = onCanvas(event);
+            const pane = otherPane(y);
+            if (!pane) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            drag.current = x >= scaleX ? { kind: "scale", y, pane } : { kind: "pan", x, y, from: card.from, to: card.to, moved: false, pane, byHand: pane.market in ranges, way: null };
+          }}
+          onPointerMove={(event) => {
+            setCross(columnAt(event));
+            const { x, y } = onCanvas(event);
+            const d = drag.current;
+            if (!d) return setOnScale(x >= scaleX ? "panes" : null);
+            if (d.kind === "scale") scaleTo(d, y);
+            else if (d.kind === "pan") panTo(d, x, y);
+          }}
+          onPointerUp={() => (drag.current = null)}
+          onPointerCancel={() => (drag.current = null)}
+          onPointerLeave={() => (setCross(null), setOnScale(null))}
+          onDoubleClick={(event) => {
+            const { x, y } = onCanvas(event);
+            const pane = otherPane(y);
+            if (pane && x >= scaleX) fitAgain(pane.market);
+          }}
           aria-label={`${others
             .slice(0, count)
             .map((o) => o.symbol)
             .join(", ")} on the same candles`}
-          className="block cursor-crosshair"
-          style={{ width: benchW, height: paneH * count }}
+          className="block touch-none"
+          style={{ width: benchW, height: paneH * count, cursor: onScale === "panes" ? "ns-resize" : "crosshair" }}
         />
         {/* One line through the same candle on every market */}
         {cross !== null && <div aria-hidden="true" className="pointer-events-none absolute bottom-0 top-0 w-px" style={{ left: xOf(g, cross) * fit, background: th.ink, opacity: 0.45 }} />}

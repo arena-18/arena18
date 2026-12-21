@@ -532,7 +532,7 @@ export interface CardGeometry {
  * `bare` is the editor's bench: the card's candles, trade and marks with no header or result, filling the canvas, at
  * the scale given (the bench is wide and short, so its sizes cannot come from its shorter side)
  */
-export function cardGeometry(view: Pick<CardView, "bars" | "trade"> & { room?: number }, W: number, H: number, bare?: number): CardGeometry {
+export function cardGeometry(view: Pick<CardView, "bars" | "trade"> & { room?: number }, W: number, H: number, bare?: number, prices?: PriceRange | null): CardGeometry {
   const s = bare ?? Math.min(W, H) / 1080;
   const tall = !bare && H / W > 1.6;
   const pad = (bare ? 16 : 60) * s;
@@ -555,8 +555,99 @@ export function cardGeometry(view: Pick<CardView, "bars" | "trade"> & { room?: n
   if (!Number.isFinite(lo)) [lo, hi] = [0, 1];
   const span = hi - lo || 1;
   const n = Math.max(1, view.bars.length + (view.room ?? 0));
+  // The bench's price scale set by hand (below) shows exactly the prices asked for
+  if (prices && prices.hi > prices.lo) return { s, W, H, pad, top, bottom, plot, n, slot: plot.w / n, lo: prices.lo, hi: prices.hi };
   return { s, W, H, pad, top, bottom, plot, n, slot: plot.w / n, lo: lo - span * 0.07, hi: hi + span * 0.07 };
 }
+
+/**
+ * The prices a market's pane shows in the editor's bench once its scale is set by hand (21 Dec 2026, asked for: the
+ * candles could not be stretched taller while comparing markets, "it really needs to be like the real chart"). As on
+ * the chart, a pane fits its candles until its price scale is dragged or its candles are moved up or down; from then it
+ * keeps these prices, whatever candles come into view, until the scale is double-clicked. Never part of a card.
+ */
+export interface PriceRange {
+  lo: number;
+  hi: number;
+}
+
+/** The lowest low and highest high of some candles, or null with none */
+export function fitRange(bars: readonly Pick<Bar, "high" | "low">[]): PriceRange | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const b of bars) {
+    if (b.low < lo) lo = b.low;
+    if (b.high > hi) hi = b.high;
+  }
+  return Number.isFinite(lo) ? { lo, hi: hi > lo ? hi : lo + 1 } : null;
+}
+
+/**
+ * A price scale dragged from one y to another over a pane `height` tall: the chart library's own rule (lightweight-charts'
+ * `scaleTo`), so the bench stretches as the chart does. Up shows fewer prices about the middle, so the candles grow
+ * taller; down shows more. At most ten times taller in one drag, as the library.
+ */
+export function stretchedRange(start: PriceRange, height: number, fromY: number, toY: number): PriceRange {
+  const give = Math.max(1, height - 1) * 0.2;
+  const coeff = Math.max(0.1, (height - fromY + give) / (Math.max(0, height - toY) + give));
+  const middle = (start.lo + start.hi) / 2;
+  const half = ((start.hi - start.lo) / 2) * coeff;
+  return { lo: middle - half, hi: middle + half };
+}
+
+/** A price range made `factor` times as wide about a price that keeps its place (the wheel, over a pane) */
+export function scaledRange(range: PriceRange, about: number, factor: number): PriceRange {
+  return { lo: about - (about - range.lo) * factor, hi: about + (range.hi - about) * factor };
+}
+
+/** A price range moved by a distance in price: the candles dragged up or down */
+export const shiftedRange = (range: PriceRange, by: number): PriceRange => ({ lo: range.lo + by, hi: range.hi + by });
+
+/** Round prices to name down a pane's price scale: about `about` of them, on 1, 2, 2.5 or 5 times a power of ten, on the tick */
+export function priceTicks(range: PriceRange, tick: number, about = 4): number[] {
+  const span = range.hi - range.lo;
+  if (!(span > 0) || !(tick > 0)) return [];
+  const rough = span / Math.max(1, about);
+  const power = Math.pow(10, Math.floor(Math.log10(rough)));
+  const nice = [1, 2, 2.5, 5, 10].map((m) => m * power).find((step) => step >= rough) ?? rough;
+  const step = Math.max(tick, Math.round(nice / tick) * tick);
+  const out: number[] = [];
+  for (let price = Math.ceil(range.lo / step) * step; price <= range.hi + step * 1e-9 && out.length < 40; price += step) out.push(roundToTick(price, tick));
+  return out;
+}
+
+/**
+ * Where one of the bench's stacked panes (the other markets, under the card's own candles) sits on their canvas, and the
+ * prices it shows: its candles' own fit, or its scale as set by hand
+ */
+export interface PaneBox {
+  symbol: string;
+  /** The pane's top and height, then its candles' part of it: `y` is the top price's and `h` runs to the bottom price's */
+  top: number;
+  each: number;
+  y: number;
+  h: number;
+  range: PriceRange;
+  /** Set by hand: it no longer fits its candles */
+  byHand: boolean;
+}
+
+/** The panes of a canvas `H` tall at scale `s`: one a market, top to bottom. A market with no candles has none */
+export function paneBoxes(H: number, s: number, others: readonly { symbol: string; bars: readonly Pick<Bar, "high" | "low">[] }[], ranges: Readonly<Record<string, PriceRange>> = {}): PaneBox[] {
+  const each = H / Math.max(1, others.length);
+  const out: PaneBox[] = [];
+  others.forEach((other, k) => {
+    const fit = fitRange(other.bars);
+    if (!fit) return;
+    const hand = ranges[other.symbol];
+    const byHand = !!hand && hand.hi > hand.lo;
+    out.push({ symbol: other.symbol, top: k * each, each, y: k * each + 34 * s, h: each - 62 * s, range: byHand ? hand : fit, byHand });
+  });
+  return out;
+}
+
+/** The y of a price in a pane */
+export const paneY = (box: PaneBox, price: number): number => box.y + ((box.range.hi - price) / (box.range.hi - box.range.lo)) * box.h;
 
 /**
  * How wide a candle's body is drawn: its share of the slot as the chart itself draws candles (21 Dec 2026, asked for:

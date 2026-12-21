@@ -13,6 +13,13 @@ import {
   storyTimeframes,
   cardGeometry,
   cardView,
+  fitRange,
+  paneBoxes,
+  paneY,
+  priceTicks,
+  scaledRange,
+  shiftedRange,
+  stretchedRange,
   defaultCards,
   entryTimeframe,
   halfPrice,
@@ -436,5 +443,82 @@ describe("a candle's width on a card", () => {
     // The same share at any scale of the canvas, and never thinner than can be seen
     expect(bodyWidth({ slot: 216, s: 2 })).toBeCloseTo(bodyWidth({ slot: 108, s: 1 }) * 2, 6);
     expect(bodyWidth({ slot: 1, s: 1 })).toBe(2);
+  });
+});
+
+describe("a market's price scale in the bench, set by hand", () => {
+  const bars = [
+    { high: 110, low: 100 },
+    { high: 120, low: 104 },
+  ];
+  it("fits its candles until then", () => {
+    expect(fitRange(bars)).toEqual({ lo: 100, hi: 120 });
+    expect(fitRange([])).toBeNull();
+    // A flat stretch still has a range to draw in
+    expect(fitRange([{ high: 5, low: 5 }])).toEqual({ lo: 5, hi: 6 });
+  });
+  it("stretches as the chart's own price scale does: up for taller candles, about the middle (21 Dec 2026)", () => {
+    const start = { lo: 100, hi: 120 };
+    // Dragged up from the middle of a 400 tall pane: fewer prices shown, so every candle is taller
+    const taller = stretchedRange(start, 400, 200, 100);
+    expect(taller.hi - taller.lo).toBeLessThan(20);
+    expect((taller.lo + taller.hi) / 2).toBeCloseTo(110, 9);
+    // The library's rule: (400 - 200 + 79.8) / (400 - 100 + 79.8) of the range
+    expect(taller.hi - taller.lo).toBeCloseTo((20 * 279.8) / 379.8, 6);
+    // Down shows more, and letting go where it began changes nothing
+    const shorter = stretchedRange(start, 400, 200, 300);
+    expect(shorter.hi - shorter.lo).toBeGreaterThan(20);
+    expect(stretchedRange(start, 400, 200, 200)).toEqual(start);
+    // Never more than ten times taller in one drag, however far up it goes
+    const most = stretchedRange(start, 400, 399, -5000);
+    expect(most.hi - most.lo).toBeGreaterThanOrEqual(2 - 1e-9);
+  });
+  it("moves with its candles and zooms about the price under the pointer", () => {
+    expect(shiftedRange({ lo: 100, hi: 120 }, 5)).toEqual({ lo: 105, hi: 125 });
+    const zoomed = scaledRange({ lo: 100, hi: 120 }, 105, 0.5);
+    expect(zoomed).toEqual({ lo: 102.5, hi: 112.5 });
+    // The price under the pointer keeps its place: a quarter of the way up, before and after
+    expect((105 - zoomed.lo) / (zoomed.hi - zoomed.lo)).toBeCloseTo(0.25, 9);
+  });
+  it("is what the bench's geometry shows, in place of the fit", () => {
+    const view = { bars: [{ time: 0, open: 101, high: 110, low: 100, close: 108, volume: 1 }], trade: null };
+    const fitted = cardGeometry(view, 2000, 600, 1);
+    expect(fitted.lo).toBeLessThan(100);
+    const byHand = cardGeometry(view, 2000, 600, 1, { lo: 104, hi: 106 });
+    expect([byHand.lo, byHand.hi]).toEqual([104, 106]);
+    // The same candles in the same columns, so a mark stays on its candle
+    expect(byHand.slot).toBe(fitted.slot);
+    // A candle's high is now off the top of the pane, and its 105 in the middle of it
+    expect(yOf(byHand, 110)).toBeLessThan(byHand.plot.y);
+    expect(yOf(byHand, 105)).toBeCloseTo(byHand.plot.y + byHand.plot.h / 2, 6);
+    // A range with nothing in it is not taken
+    expect(cardGeometry(view, 2000, 600, 1, { lo: 5, hi: 5 }).lo).toBe(fitted.lo);
+  });
+  it("gives each market under the card a pane of its own, fitted until its scale is set", () => {
+    const others = [
+      { symbol: "MNQ", bars },
+      { symbol: "MYM", bars: [{ high: 50, low: 40 }] },
+      { symbol: "M2K", bars: [] },
+    ];
+    const boxes = paneBoxes(900, 1, others, { MYM: { lo: 44, hi: 46 } });
+    // A market with no candles has no pane, and the rest keep their thirds
+    expect(boxes.map((b) => b.symbol)).toEqual(["MNQ", "MYM"]);
+    expect(boxes.map((b) => b.top)).toEqual([0, 300]);
+    expect(boxes[0].byHand).toBe(false);
+    expect(boxes[0].range).toEqual({ lo: 100, hi: 120 });
+    expect(boxes[1].byHand).toBe(true);
+    expect(boxes[1].range).toEqual({ lo: 44, hi: 46 });
+    // A fitted pane's high and low sit at the ends of its candles' part
+    expect(paneY(boxes[0], 120)).toBe(boxes[0].y);
+    expect(paneY(boxes[0], 100)).toBe(boxes[0].y + boxes[0].h);
+    // Stretched, a price outside what is shown lies past the pane
+    expect(paneY(boxes[1], 50)).toBeLessThan(boxes[1].top);
+  });
+  it("names round prices down the scale, on the tick", () => {
+    expect(priceTicks({ lo: 7391, hi: 7425 }, 0.25)).toEqual([7400, 7410, 7420]);
+    expect(priceTicks({ lo: 100.1, hi: 101.9 }, 0.25)).toEqual([100.5, 101, 101.5]);
+    // Never finer than the tick, and nothing for a range with no height
+    expect(priceTicks({ lo: 10, hi: 10.5 }, 0.25)).toEqual([10, 10.25, 10.5]);
+    expect(priceTicks({ lo: 10, hi: 10 }, 0.25)).toEqual([]);
   });
 });

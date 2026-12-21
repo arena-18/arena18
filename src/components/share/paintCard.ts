@@ -2,6 +2,7 @@ import {
   bodyWidth,
   cardGeometry,
   planText,
+  priceTicks,
   halfPrice,
   isBox,
   measureText,
@@ -16,8 +17,10 @@ import {
   type CardTheme,
   type CardView,
   type Measure,
+  type PriceRange,
   type ViewMark,
 } from "@/lib/share/card";
+import { formatPrice } from "@/lib/market/symbols";
 import type { Bar } from "@/lib/market/types";
 
 // Paints a share card on a canvas (lib/share/card.ts has the model). One painter draws the still card, the editor's
@@ -115,6 +118,8 @@ export interface PaintOptions {
   footer?: boolean;
   /** The editor's bench: no header or result, the candles filling the canvas, at this scale (card.ts cardGeometry) */
   bare?: number;
+  /** The bench's price scale set by hand: the prices shown, in place of the candles' own fit (card.ts PriceRange) */
+  prices?: PriceRange | null;
   /** Small marks under candles, by index: the bench's PSP row */
   ticks?: { index: number; color: string }[];
   /** A card before the trade's own: the trade is ringed and named where it went in, and its box keeps a least height */
@@ -341,7 +346,7 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, weight: number, si
 
 /** Paints the card over the whole of a W by H canvas, and returns where everything sat */
 export function paintCard(ctx: CanvasRenderingContext2D, W: number, H: number, view: CardView, th: CardTheme, o: PaintOptions): CardGeometry {
-  const g = cardGeometry(view, W, H, o.bare);
+  const g = cardGeometry(view, W, H, o.bare, o.prices);
   const { s, n } = g;
   const t = view.trade;
   const show = o.show ?? {};
@@ -398,7 +403,9 @@ export function paintCard(ctx: CanvasRenderingContext2D, W: number, H: number, v
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, g.plot.y - 60 * s, W, g.plot.h + 120 * s);
+  // In the bench, candles stretched past the pane stop above its row of dots
+  if (o.bare) ctx.rect(0, 0, W, g.plot.y + g.plot.h + 4 * s);
+  else ctx.rect(0, g.plot.y - 60 * s, W, g.plot.h + 120 * s);
   ctx.clip();
 
   // Zones sit behind the candles
@@ -454,6 +461,7 @@ export function paintCard(ctx: CanvasRenderingContext2D, W: number, H: number, v
 
   // Entry, stop and target: a line from the entry's candle and a tag at the right
   const tagsP = P(o.tagsP);
+  const tagYs: number[] = [];
   if (t && show.tags !== false && tagsP > 0) {
     const rows: [string, number, string][] = [];
     if (t.target !== null) rows.push(["TP", t.target, th.gain]);
@@ -470,6 +478,7 @@ export function paintCard(ctx: CanvasRenderingContext2D, W: number, H: number, v
       const a = seg(tagsP, i * 0.2, i * 0.2 + 0.6);
       if (a <= 0) return;
       const y = ys[i];
+      tagYs.push(placed[i]);
       const x = xOf(g, t.entryIdx) - g.slot / 2;
       ctx.save();
       ctx.globalAlpha = a;
@@ -483,6 +492,21 @@ export function paintCard(ctx: CanvasRenderingContext2D, W: number, H: number, v
       pill(ctx, tagText(name, price, view.info), right + 12 * s, placed[i], { font: `600 ${20 * s}px ${MONO}`, padX: 10 * s, h: tagH, bg: color, ink: th.bg });
       ctx.restore();
     });
+  }
+
+  // The bench's price scale: round prices down its right edge, where no tag sits. Dragged, it stretches the candles
+  if (o.bare) {
+    ctx.font = `500 ${19 * s}px ${MONO}`;
+    ctx.fillStyle = th.muted;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const price of priceTicks({ lo: g.lo, hi: g.hi }, view.info.tickSize)) {
+      const y = yOf(g, price);
+      if (y < g.plot.y || y > g.plot.y + g.plot.h || tagYs.some((tag) => Math.abs(tag - y) < 32 * s)) continue;
+      ctx.fillText(formatPrice(price, view.info), W - g.pad, y);
+    }
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
   }
 
   // The path it took: the fill joined to where it is, or where it came out
