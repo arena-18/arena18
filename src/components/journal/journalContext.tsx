@@ -6,7 +6,7 @@ import type { Idea, IdeaNote, IdeaSource } from "@/lib/journal/ideas";
 import type { RuleSeed } from "@/lib/journal/rules";
 import type { HistorySource } from "@/lib/market/replayHistory";
 
-export type JournalTab = "today" | "calendar" | "edge" | "whatif";
+export type JournalTab = "today" | "calendar" | "edge" | "stats" | "whatif";
 
 /** Trades to play back one after another (Replay.tsx), oldest first; `week` its Monday when they are a week's */
 export interface Watching {

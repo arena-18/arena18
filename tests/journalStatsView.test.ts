@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Idea } from "@/lib/journal/ideas";
-import { halfHourOf, inRange, journalStats, wholeTrades } from "@/lib/journal/journalStats";
+import { drawdownOf, halfHourOf, holdText, inRange, journalStats, wholeTrades } from "@/lib/journal/journalStats";
 import { backtestPictures, paperPictures } from "@/lib/journal/tradePictures";
 
 // The journal's Stats tab (4 Dec 2026)
@@ -84,6 +84,43 @@ describe("the journal's stats", () => {
       ["MNQ", 2],
     ]);
     expect(s.bySide.map((r) => r.label)).toEqual(["Long", "Short"]);
+  });
+
+  it("finds the largest fall of the running result from a high, and how far under its high it ends (21 Dec 2026)", () => {
+    // Running R: 1, 3, 2, 0.5, 1.5, 4, 3
+    const s = journalStats(
+      [1, 2, -1, -1.5, 1, 2.5, -1].map((r, i) => idea(`t${i}`, r, { exitTime: T + i })),
+      {},
+    );
+    expect(s.drawdown).toEqual({ depth: 2.5, from: 1, to: 3, now: 1 });
+    // At a high: nothing under it
+    expect(drawdownOf([{ r: 1 }, { r: 0.5 }, { r: 2 }])).toEqual({ depth: 0.5, from: 0, to: 1, now: 0 });
+    // Lost from the first trade: a fall from the start, before any trade
+    expect(drawdownOf([{ r: -1 }, { r: -2 }, { r: -1.5 }])).toEqual({ depth: 2, from: -1, to: 1, now: 1.5 });
+    // A high matched again starts the fall from the later one
+    expect(drawdownOf([{ r: 2 }, { r: 1 }, { r: 2 }, { r: 0 }])).toMatchObject({ depth: 2, from: 2, to: 3 });
+    expect(drawdownOf([])).toEqual({ depth: 0, from: -1, to: -1, now: 0 });
+    // In dollars it reads the dollars, a trade with no stop included
+    const money = journalStats([idea("a", 1, { exitTime: T + 1 }), idea("b", null, { pnl: -250, exitTime: T + 2 })], {}, true);
+    expect(money.drawdown).toMatchObject({ depth: 250, from: 0, to: 1, now: 250 });
+  });
+
+  it("says how long winners and losers were held, by the middle trade of each (21 Dec 2026)", () => {
+    const held = (id: string, r: number, seconds: number, change: Partial<Idea> = {}) => idea(id, r, { exitTime: T + seconds, ...change });
+    const s = journalStats(
+      [held("w1", 1, 300), held("w2", 1, 600), held("w3", 2, 86_400), held("l1", -1, 120), held("l2", -1, 240), held("flat", 0.01, 60), held("none", 1, 0)],
+      {},
+    );
+    // One winner left on for a day does not carry the winners' figure
+    expect(s.hold.winners).toEqual({ seconds: 600, trades: 3 });
+    expect(s.hold.losers).toEqual({ seconds: 180, trades: 2 });
+    // A level trade counts in all; one with no time in it nowhere
+    expect(s.hold.all).toEqual({ seconds: 270, trades: 6 });
+    // A trade split in parts is held to its last part's exit
+    const split = journalStats([held("a", 0.5, 300), held("a2", 0.5, 900, { partOf: "a" })], {});
+    expect(split.hold.winners).toEqual({ seconds: 900, trades: 1 });
+    expect(journalStats([], {}).hold.all).toEqual({ seconds: null, trades: 0 });
+    expect([holdText(40), holdText(89), holdText(90), holdText(840), holdText(3900), holdText(null)]).toEqual(["40s", "89s", "2m", "14m", "1h 5m", "–"]);
   });
 
   it("takes a range ending at the newest trade date", () => {

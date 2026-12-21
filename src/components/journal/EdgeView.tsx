@@ -4,22 +4,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { valueOf } from "@/lib/journal/facts";
 import { findingsOf, versus, type Finding } from "@/lib/journal/findings";
 import { outcomeOf } from "@/lib/journal/ideas";
-import type { StatsRange } from "@/lib/journal/journalStats";
 import { readSearch } from "@/lib/journal/search";
 import { useJournal } from "./journalContext";
-import { BUTTON, Chip, Curve, figure, PlayButton, plural, Signal, SizeBar, toneOf, TradeRow } from "./parts";
-import { StatsView } from "./StatsView";
+import { BUTTON, Chip, Curve, figure, LINK, PlayButton, plural, Signal, SizeBar, toneOf, TradeRow } from "./parts";
 
-// Edge (17 Dec 2026): ask for trades in plain words, or read what works and what costs. Every number under it is the old
-// Stats page, folded away until it is wanted.
+// Edge (17 Dec 2026): ask for trades in plain words, or read what works and what costs. Every number is on the Stats
+// tab (21 Dec 2026; it was folded away at the foot of this page until then).
 
 const typing = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 const average = (values: readonly number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
 
-export function EdgeView({ query, onQuery, range, onRange }: { query: string; onQuery(query: string): void; range: StatsRange; onRange(range: StatsRange): void }) {
-  const { seen, setups, today, money, notes } = useJournal();
+export function EdgeView({ query, onQuery }: { query: string; onQuery(query: string): void }) {
+  const { seen, setups, today, go } = useJournal();
   const box = useRef<HTMLInputElement>(null);
-  const [numbers, setNumbers] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || typing(event.target) || document.querySelector('[role="dialog"]')) return;
@@ -37,7 +34,6 @@ export function EdgeView({ query, onQuery, range, onRange }: { query: string; on
     const market = [...symbols.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "MNQ";
     return ["shorts after 11", `${market} longs`, ...(setup ? [`${setup.toLowerCase()} this month`] : []), "fridays after a loss", "winners that broke the plan"];
   }, [seen, setups]);
-  const ideas = useMemo(() => seen.map((f) => f.idea), [seen]);
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Where your edge is</h1>
@@ -74,19 +70,9 @@ export function EdgeView({ query, onQuery, range, onRange }: { query: string; on
         </div>
       </div>
       {query.trim() ? <Answer key={query.trim()} query={query} today={today} onClear={() => onQuery("")} /> : <Found onQuery={onQuery} />}
-      <section className="border-t border-line pt-4">
-        <button type="button" onClick={() => setNumbers((on) => !on)} aria-expanded={numbers} className="flex items-center gap-2 text-sm font-semibold">
-          <span className="text-muted" aria-hidden>
-            {numbers ? "▾" : "▸"}
-          </span>
-          All the numbers
-        </button>
-        {numbers && (
-          <div className="pt-5">
-            <StatsView ideas={ideas} notes={notes} range={range} onRange={onRange} today={today} money={money} />
-          </div>
-        )}
-      </section>
+      <button type="button" onClick={() => go("stats")} className={`${LINK} self-start`}>
+        Every number, with drawdown and hold time, is in Stats →
+      </button>
     </div>
   );
 }

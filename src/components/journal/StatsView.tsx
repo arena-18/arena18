@@ -2,13 +2,16 @@
 
 import { useMemo } from "react";
 import { rText, type Idea, type IdeaNote } from "@/lib/journal/ideas";
-import { inRange, journalStats, type Row, type StatLine, type StatsRange } from "@/lib/journal/journalStats";
+import { holdText, inRange, journalStats, type Drawdown, type HoldTimes, type Row, type StatLine, type StatsRange } from "@/lib/journal/journalStats";
 import { formatMoney } from "@/lib/journal/stats";
+import { useJournal } from "./journalContext";
 
 // The journal's Stats (4 Dec 2026): how the trader's trades went, in R (or dollars, by the journal's R | $ switch
 // since 15 Dec 2026), over a range. Process first: trades taken by the
 // plan against those that broke it, as that is the number that says whether discipline pays. Then the result, the
-// running R, and the same cut by time of day, weekday, market and side.
+// running R, and the same cut by time of day, weekday, market and side. A tab of its own since 21 Dec 2026 (it sat folded
+// at the foot of Edge, where nobody looking for "Stats" found it), with the largest drawdown, shaded on the running
+// result, and how long winners and losers were held.
 
 const RANGES: { key: StatsRange; name: string }[] = [
   { key: "30d", name: "30 days" },
@@ -23,6 +26,40 @@ const pct = (value: number | null) => (value === null ? "–" : `${Math.round(va
 /** A figure in the journal's unit: R, or dollars with the cents dropped when there are none */
 const fig = (value: number | null, money: boolean) => (value === null ? "–" : money ? formatMoney(value, true).replace(/\.00$/, "") : rText(value));
 const tone = (value: number | null) => (value === null || value === 0 ? "" : value > 0 ? "text-gain" : "text-calm");
+
+const DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", day: "numeric", month: "short" });
+const dayOf = (unixSeconds: number) => DAY.format(unixSeconds * 1000);
+
+/** When the largest drawdown ran: "3 Dec to 9 Dec", "on 3 Dec", or from the first trade */
+function fallDates(fall: Drawdown, curve: readonly { time: number }[]): string | undefined {
+  if (fall.depth === 0 || !curve[fall.to]) return undefined;
+  const to = dayOf(curve[fall.to].time);
+  if (fall.from < 0) return `from the first trade to ${to}`;
+  const from = dayOf(curve[fall.from].time);
+  return from === to ? `on ${to}` : `${from} to ${to}`;
+}
+
+/** Losers held this much longer than winners is worth saying, once there are enough of each */
+const HELD_LONGER = 1.25;
+function heldRead(hold: HoldTimes): string {
+  const { winners, losers } = hold;
+  if (winners.seconds === null || losers.seconds === null || winners.trades < FEW || losers.trades < FEW) return "the middle one";
+  if (losers.seconds >= winners.seconds * HELD_LONGER) return "longer than your winners";
+  if (winners.seconds >= losers.seconds * HELD_LONGER) return "cut sooner than winners";
+  return "about as long as winners";
+}
+
+/** The Stats tab: the trades whose results may show, as numbers */
+export function StatsTab({ range, onRange }: { range: StatsRange; onRange(range: StatsRange): void }) {
+  const { seen, notes, today, money } = useJournal();
+  const ideas = useMemo(() => seen.map((f) => f.idea), [seen]);
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Your numbers</h1>
+      <StatsView ideas={ideas} notes={notes} range={range} onRange={onRange} today={today} money={money} />
+    </div>
+  );
+}
 
 export function StatsView({
   ideas,
@@ -91,9 +128,23 @@ export function StatsView({
             <Figure name="Average loss" value={r(s.avgLossR)} tone="text-calm" />
             <Figure name="Best · worst" value={`${r(s.bestR)} · ${r(s.worstR)}`} />
             <Figure name="Losses in a row" value={String(s.worstStreak)} sub="the most" />
+            <Figure
+              name="Largest drawdown"
+              value={s.curve.length ? (s.drawdown.depth ? r(-s.drawdown.depth) : "None") : "–"}
+              sub={fallDates(s.drawdown, s.curve) ?? "high to the low after it"}
+              tone={s.drawdown.depth ? "text-calm" : ""}
+            />
+            <Figure
+              name="Under your high now"
+              value={s.curve.length ? (s.drawdown.now ? r(-s.drawdown.now) : "At a high") : "–"}
+              sub={s.drawdown.now ? "to get back to it" : undefined}
+              tone={s.drawdown.now ? "text-calm" : s.curve.length ? "text-gain" : ""}
+            />
+            <Figure name="Winners held" value={holdText(s.hold.winners.seconds)} sub="the middle one" />
+            <Figure name="Losers held" value={holdText(s.hold.losers.seconds)} sub={heldRead(s.hold)} />
           </div>
 
-          {s.curve.length > 1 && <Curve points={s.curve} money={money} />}
+          {s.curve.length > 1 && <Curve points={s.curve} fall={s.drawdown} money={money} />}
 
           <div className="grid gap-4 md:grid-cols-2">
             <Table title="Time of day (New York)" money={money} rows={s.byTime} />
@@ -103,7 +154,8 @@ export function StatsView({
           </div>
           <p className="text-[11px] text-muted">
             A trade split in parts counts once. Rows with fewer than {FEW} trades are faint: too few to tell much. Win rate counts trades within 0.05R of level as
-            neither.
+            neither. Drawdown is read trade by trade as each closed, not while one was open. Held is the middle trade of each kind, so one left on all day does
+            not carry it.
           </p>
         </>
       )}
@@ -171,7 +223,7 @@ function PlanSide({ name, line, broken = false, money }: { name: string; line: S
 }
 
 /** The running R, trade by trade */
-function Curve({ points, money }: { points: { time: number; r: number }[]; money: boolean }) {
+function Curve({ points, fall, money }: { points: { time: number; r: number }[]; fall: Drawdown; money: boolean }) {
   const text = (value: number) => fig(value, money);
   const name = money ? "Running $" : "Running R";
   const W = 600;
@@ -191,6 +243,8 @@ function Curve({ points, money }: { points: { time: number; r: number }[]; money
         <span className={`tabular font-mono text-sm ${tone(last)}`}>{text(last)}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" preserveAspectRatio="none" role="img" aria-label={`${name}, ending ${text(last)}`}>
+        {/* The largest drawdown, from its high to its low (the values start with the 0 before any trade) */}
+        {fall.depth > 0 && <rect x={x(fall.from + 1)} width={x(fall.to + 1) - x(fall.from + 1)} y="0" height={H} fill="var(--calm)" opacity="0.14" />}
         <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--line)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
         <path d={line} fill="none" stroke={last >= 0 ? "var(--gain)" : "var(--calm)"} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
       </svg>
@@ -198,6 +252,7 @@ function Curve({ points, money }: { points: { time: number; r: number }[]; money
         <span>First trade</span>
         <span>
           {points.length} trades{money ? "" : " with an R"} · low {text(lo)} · high {text(hi)}
+          {fall.depth > 0 && " · shaded: the largest drawdown"}
         </span>
       </div>
     </section>

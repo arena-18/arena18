@@ -20,6 +20,7 @@ import { refreshIdeas } from "@/lib/risksync/client";
 import { getRuntime, useJournalTrades, useSinkTrades } from "@/lib/runtime";
 import { CalendarView, type CalendarState } from "./CalendarView";
 import { EdgeView } from "./EdgeView";
+import { StatsTab } from "./StatsView";
 import { JournalContext, type JournalTab, type JournalValue, type Watching } from "./journalContext";
 import { dayName, MoneyUnit } from "./JournalViews";
 import { Segments } from "./parts";
@@ -32,7 +33,7 @@ import { WhatIfView } from "./WhatIfView";
 
 // The journal (rebuilt 17 Dec 2026): every trade once, in R where it went in with a stop. Today asks one question a trade
 // before its result shows; Calendar is the month, the week and the year; Edge says what works and finds trades in plain
-// words; What if plays the same trades another way. A loss taken by the plan is grey, not red; red is for a broken plan.
+// words; Stats is every number (a tab of its own since 21 Dec 2026); What if plays the same trades another way. A loss taken by the plan is grey, not red; red is for a broken plan.
 
 const view = createPersistentStore<{
   source: IdeaSource;
@@ -84,6 +85,7 @@ const TABS: { key: JournalTab; name: string }[] = [
   { key: "today", name: "Today" },
   { key: "calendar", name: "Calendar" },
   { key: "edge", name: "Edge" },
+  { key: "stats", name: "Stats" },
   { key: "whatif", name: "What if" },
 ];
 
@@ -289,7 +291,9 @@ export function JournalScreen() {
                 unitLabel={account ? `this account’s ${money ? "dollars" : "trades"}` : money ? "every account’s dollars" : "each idea once"}
               />
             ) : tab === "edge" ? (
-              <EdgeView query={query} onQuery={setQuery} range={range} onRange={(next) => view.set((v) => ({ ...v, range: next }))} />
+              <EdgeView query={query} onQuery={setQuery} />
+            ) : tab === "stats" ? (
+              <StatsTab range={range} onRange={(next) => view.set((v) => ({ ...v, range: next }))} />
             ) : (
               <WhatIfView change={change} onChange={setChange} />
             )}

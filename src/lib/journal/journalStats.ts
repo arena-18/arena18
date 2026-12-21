@@ -1,9 +1,13 @@
+import { formatSpan } from "../drawings/geometry";
 import { etMinuteOfDay } from "../market/time";
 import { outcomeOf, type Idea, type IdeaNote } from "./ideas";
 
 // The journal's Stats (4 Dec 2026): the trader's trades as numbers, in R where they went in with a stop. Trades with no
 // stop count in the dollars and the trade count, not in anything read in R. A trade split in parts (a part closed, or
 // half at 1R) is one trade here, its parts' R and dollars added up.
+//
+// Since 21 Dec 2026 also the largest drawdown and how long winners and losers were held: the two numbers a trader
+// coming from another journal looks for first and did not find here.
 
 export interface StatLine {
   trades: number;
@@ -32,12 +36,40 @@ export interface JournalStats {
   worstStreak: number;
   /** Running R after each trade with one, oldest first */
   curve: { time: number; r: number }[];
+  drawdown: Drawdown;
+  hold: HoldTimes;
   /** Kept the plan, broke it, not answered */
   plan: { kept: StatLine; broken: StatLine; unanswered: StatLine };
   byTime: Row[];
   byWeekday: Row[];
   bySymbol: Row[];
   bySide: Row[];
+}
+
+/** The running result's falls from its highs. It starts at nothing, so a first trade lost is a fall from there */
+export interface Drawdown {
+  /** The largest fall from a high to the low after it, as a positive figure; 0 with none */
+  depth: number;
+  /** Where that fall ran in `curve`: the trade that made the high (-1 for the start, before any trade) and the low's */
+  from: number;
+  to: number;
+  /** How far the running result sits under its high now; 0 at a high */
+  now: number;
+}
+
+/**
+ * How long trades were held, entry to exit, in seconds: the middle one of each kind (a median, as one trade left on
+ * for a day would carry an average), with how many it is of. A trade split in parts runs to its last part's exit.
+ */
+export interface HoldTimes {
+  winners: Held;
+  losers: Held;
+  all: Held;
+}
+
+export interface Held {
+  seconds: number | null;
+  trades: number;
 }
 
 export interface Row {
@@ -103,6 +135,48 @@ export function statLine(ideas: readonly Idea[], money = false): StatLine {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/** The largest fall of a running result from a high to the low after it, and how far under its high it ends */
+export function drawdownOf(curve: readonly { r: number }[]): Drawdown {
+  let peak = 0;
+  let peakAt = -1;
+  const worst: Drawdown = { depth: 0, from: -1, to: -1, now: 0 };
+  curve.forEach((point, i) => {
+    // A high matched again starts the fall from the later one, the shorter stretch
+    if (point.r >= peak) {
+      peak = point.r;
+      peakAt = i;
+    }
+    const fall = round(peak - point.r);
+    if (fall > worst.depth) Object.assign(worst, { depth: fall, from: peakAt, to: i });
+    worst.now = fall;
+  });
+  return worst;
+}
+
+const median = (values: readonly number[]): number | null => {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+/** Whole trades in, the middle hold of the winners, the losers and all of them; a trade with no time in it left out */
+export function holdTimes(trades: readonly Idea[]): HoldTimes {
+  const timed = trades.filter((t) => t.exitTime > t.entryTime);
+  const held = (list: readonly Idea[]): Held => ({ seconds: median(list.map((t) => t.exitTime - t.entryTime)), trades: list.length });
+  return {
+    winners: held(timed.filter((t) => outcomeOf(t) === "win")),
+    losers: held(timed.filter((t) => outcomeOf(t) === "loss")),
+    all: held(timed),
+  };
+}
+
+/** A hold as it is said: "40s", "14m", "1h 5m" */
+export function holdText(seconds: number | null): string {
+  if (seconds === null) return "–";
+  return seconds < 90 ? `${Math.max(1, Math.round(seconds))}s` : formatSpan(seconds);
+}
+
 /** Half hours of the New York day, "09:30" */
 export function halfHourOf(unixSeconds: number): string {
   const minute = etMinuteOfDay(unixSeconds);
@@ -157,6 +231,8 @@ export function journalStats(ideas: readonly Idea[], notes: Readonly<Record<stri
     worstR: rs.length ? Math.min(...rs) : null,
     worstStreak,
     curve,
+    drawdown: drawdownOf(curve),
+    hold: holdTimes(trades),
     plan: {
       kept: statLine(trades.filter((t) => kept(t) === true), money),
       broken: statLine(trades.filter((t) => kept(t) === false), money),
