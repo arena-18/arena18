@@ -135,6 +135,16 @@ export interface ShareCard {
    * set follows what was last chosen for new cards (the look's own switches)
    */
   parts?: Partial<CardParts>;
+  /**
+   * Another market's card (21 Dec 2026, a card saved from the chart while comparing markets): its candles are that
+   * market's, it names it in its header, and nothing of the trade is drawn on it. Absent, the trade's own market
+   */
+  symbol?: string;
+  /**
+   * Its candles stop at this moment (unix seconds, a whole minute), the room after them left empty: a card saved from
+   * the chart as it stood then. A card of the trade's market cut at the entry is a `before` card instead
+   */
+  until?: number;
 }
 
 /** The position tool's parts, which each card shows or hides by itself */
@@ -295,7 +305,8 @@ export function storyCards(trade: ShareTrade, cards: readonly ShareCard[]): Shar
   const own = cards[cards.length - 1];
   const context = cards.slice(0, -1).filter((c) => !c.before);
   const befores = cards.slice(0, -1).filter((c) => c.before);
-  const have = new Set(context.map((c) => c.timeframe));
+  // Another market's card on a timeframe is not the trade's own market on it
+  const have = new Set(context.filter((c) => !c.symbol || c.symbol === trade.symbol).map((c) => c.timeframe));
   const fresh = storyTimeframes(own.timeframe)
     .filter((tf) => !have.has(tf) && timeframeSeconds(tf) > timeframeSeconds(own.timeframe))
     .map((tf) => newCard(trade, tf));
@@ -330,8 +341,14 @@ export function cardBars(minutes: readonly Bar[], card: Pick<ShareCard, "timefra
  * minute is kept), so its last candle stands as it stood when the trade went in. The room is the candles the whole
  * window would have held after that.
  */
-export function cardCandles(minutes: readonly Bar[], card: Pick<ShareCard, "timeframe" | "from" | "to" | "before">, trade: Pick<ShareTrade, "entry" | "entryTime">): { bars: Bar[]; room: number } {
+export function cardCandles(minutes: readonly Bar[], card: Pick<ShareCard, "timeframe" | "from" | "to" | "before" | "until">, trade: Pick<ShareTrade, "entry" | "entryTime">): { bars: Bar[]; room: number } {
   const whole = cardBars(minutes, card);
+  // Stopped at a moment: the minutes closed by then, whatever the trade was doing (another market's card, or one from
+  // before the entry)
+  if (card.until !== undefined && !card.before) {
+    const bars = cardBars(minutes.slice(0, firstAtOrAfter(minutes, card.until)), card);
+    return { bars, room: Math.max(0, whole.length - bars.length) };
+  }
   if (!card.before) return { bars: whole, room: 0 };
   const at = firstAtOrAfter(minutes, trade.entryTime + 1) - 1;
   const closed = minutes.slice(0, Math.max(0, at));
@@ -433,6 +450,8 @@ export interface CardView {
   before: boolean;
   room: number;
   simulated: boolean;
+  /** Another market's card: `symbol` and `info` are that market's, and the trade is not on it */
+  other?: true;
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -467,8 +486,10 @@ export function planText(trade: ShareTrade): { text: string; meta: string } {
  */
 export function cardView(card: ShareCard, bars: Bar[], trade: ShareTrade, info: SymbolInfo, look: Pick<ShareLook, "handle"> & Partial<CardParts>, simulated: boolean, room = 0, others: readonly ShareCard[] = [], atFill: Bar | null = null): CardView {
   const span = timeframeSeconds(card.timeframe);
-  const before = !!card.before;
-  const inWindow = bars.length > 0 && trade.entryTime <= bars[bars.length - 1].time + span && (before || trade.exitTime >= bars[0].time);
+  // Another market's card: `info` is that market's; the trade's prices mean nothing on it
+  const other = card.symbol !== undefined && card.symbol !== trade.symbol;
+  const before = !!card.before && !other;
+  const inWindow = !other && bars.length > 0 && trade.entryTime <= bars[bars.length - 1].time + span && (before || trade.exitTime >= bars[0].time);
   const place = (a: Anchor) => indexAt(bars, card.timeframe, a.t);
   const placed = (m: Mark): ViewMark => {
     const i1 = place(m.a);
@@ -492,7 +513,8 @@ export function cardView(card: ShareCard, bars: Bar[], trade: ShareTrade, info: 
     return Math.max(m.p1, m.p2) >= lo && Math.min(m.p1, m.p2) <= hi;
   };
   const carried = others
-    .filter((c) => c.id !== card.id)
+    // Marks are prices: only those of cards on this card's own market are carried onto it
+    .filter((c) => c.id !== card.id && (c.symbol ?? trade.symbol) === (card.symbol ?? trade.symbol))
     .flatMap((c) => c.marks.filter((m) => m.everywhere).map(placed))
     .filter(onCard)
     // A level from before the card's first candle starts at its left edge, where its name can be read
@@ -500,7 +522,7 @@ export function cardView(card: ShareCard, bars: Bar[], trade: ShareTrade, info: 
   const plan = before ? planText(trade) : null;
   return {
     id: card.id,
-    symbol: trade.symbol,
+    symbol: card.symbol ?? trade.symbol,
     timeframe: card.timeframe,
     tf: tfLabel(card.timeframe),
     title: card.title,
@@ -532,7 +554,24 @@ export function cardView(card: ShareCard, bars: Bar[], trade: ShareTrade, info: 
     before,
     room,
     simulated,
+    ...(other ? { other: true as const } : {}),
   };
+}
+
+/**
+ * A card put among a trade's cards where it plays: the trade's own card stays last, any before cards just ahead of it,
+ * and the rest run from the longest timeframe to the shortest, a new card after those already on its timeframe.
+ */
+export function withCard(cards: readonly ShareCard[], card: ShareCard): ShareCard[] {
+  const own = cards[cards.length - 1];
+  const rest = cards.slice(0, -1);
+  const context = rest.filter((c) => !c.before);
+  const befores = rest.filter((c) => c.before);
+  if (card.before) return [...context, ...befores, card, ...(own ? [own] : [])];
+  const seconds = timeframeSeconds(card.timeframe);
+  const at = context.findIndex((c) => timeframeSeconds(c.timeframe) < seconds);
+  const placed = at < 0 ? [...context, card] : [...context.slice(0, at), card, ...context.slice(at)];
+  return [...placed, ...befores, ...(own ? [own] : [])];
 }
 
 /** Where everything sits on a card of W by H pixels. Sizes scale from its shorter side, 1080 being 1 */

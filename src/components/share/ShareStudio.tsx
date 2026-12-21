@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import type { HistorySource } from "@/lib/market/replayHistory";
+import { markupSession } from "./markupSession";
 import { formatPrice, getSymbol, type SymbolInfo } from "@/lib/market/symbols";
 import { barWallClock, formatClock } from "@/lib/market/time";
 import { timeframeSeconds, type Bar, type Timeframe } from "@/lib/market/types";
@@ -68,7 +70,8 @@ import {
   type ViewMark,
 } from "@/lib/share/card";
 import type { OtherMarket } from "@/lib/share/smt";
-import { ComparePanel, paintPanes, paneLines, pspBox, pspMark, readOf, smtMark, useCompare, type Compare, type PaneLine } from "./ComparePanel";
+import { ComparePanel, paintPanes, paneLines, pspBox, pspMark, readOf, smtMark, useCompare, useOthers, type Compare, type PaneLine } from "./ComparePanel";
+import { useFeedStatus } from "@/lib/market/feedStatus";
 import { download } from "./exportVideo";
 import { paintCard } from "./paintCard";
 import { ReplayTab } from "./ReplayTab";
@@ -234,37 +237,60 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
     [trade.id],
   );
 
+  // Mark up on chart (markupSession.ts): the Trade page replays this trade's day, and what is saved there comes back
+  // as cards here. Only where the charts' prices are the trade's kind, real or simulated
+  const router = useRouter();
+  const feedState = useFeedStatus().state;
+  const canMarkUp = simulated !== (feedState === "live" || feedState === "reconnecting");
+  const markUp = () => {
+    saveCards(trade.id, latest.current);
+    dirty.current = false;
+    markupSession.start(idea, source, simulated);
+    router.push("/");
+  };
+
   const card = cards.find((c) => c.id === activeId) ?? cards[cards.length - 1];
   const own = card.id === cards[cards.length - 1].id;
   const updateCard = useCallback((id: string, change: (card: ShareCard) => ShareCard, record = true) => put(latest.current.map((c) => (c.id === id ? change(c) : c)), record), [put]);
   const updateMark = useCallback((id: string, change: (mark: Mark) => Mark, record = true) => updateCard(card.id, (c) => ({ ...c, marks: c.marks.map((m) => (m.id === id ? change(m) : m)) }), record), [card.id, updateCard]);
 
+  // Cards of other markets (saved from the chart while comparing them, markup.ts) are drawn from those markets' minutes
+  const otherKey = [...new Set(cards.map((c) => c.symbol).filter((s): s is string => !!s && s !== idea.symbol))].sort().join(",");
+  const otherMarkets = useMemo(() => (otherKey ? otherKey.split(",") : []), [otherKey]);
+  const otherMinutes = useOthers(otherMarkets, idea.entryTime, source);
   // Each card's candles, kept by its window so a mark being dragged builds none again
-  const barCache = useRef<{ minutes: Bar[] | null; map: Map<string, { bars: Bar[]; room: number; atFill: Bar | null }> }>({ minutes: null, map: new Map() });
+  const barCache = useRef<{ minutes: Bar[] | null; others: Record<string, Bar[]> | null; map: Map<string, { bars: Bar[]; room: number; atFill: Bar | null }> }>({ minutes: null, others: null, map: new Map() });
   const views = useMemo(() => {
     const cache = barCache.current;
-    if (cache.minutes !== minutes) barCache.current = { minutes, map: new Map() };
+    if (cache.minutes !== minutes || cache.others !== otherMinutes) barCache.current = { minutes, others: otherMinutes, map: new Map() };
     const map = barCache.current.map;
     return cards.map((c) => {
-      const key = `${c.timeframe}:${c.from}:${c.to}:${c.before ? "b" : ""}`;
+      const elsewhere = !!c.symbol && c.symbol !== idea.symbol;
+      const from = elsewhere ? (otherMinutes[c.symbol!] ?? null) : minutes;
+      const key = `${elsewhere ? c.symbol : ""}:${c.timeframe}:${c.from}:${c.to}:${c.before ? "b" : ""}:${c.until ?? ""}`;
       let held = map.get(key);
       if (!held) {
-        held = minutes ? { ...cardCandles(minutes, c, trade), atFill: c.before ? null : fillCandle(minutes, c, trade) } : { bars: [], room: 0, atFill: null };
+        // Another market's card is never cut by the trade's own fill, only at its moment
+        const cut = elsewhere ? { ...c, before: undefined } : c;
+        held = from ? { ...cardCandles(from, cut, trade), atFill: elsewhere || c.before ? null : fillCandle(from, c, trade) } : { bars: [], room: 0, atFill: null };
         if (map.size > 300) map.clear();
         map.set(key, held);
       }
       // Every card is handed the others, for the marks shown on every card
-      return cardView(c, held.bars, trade, info, look, simulated, held.room, cards, held.atFill);
+      return cardView(c, held.bars, trade, elsewhere ? getSymbol(c.symbol!) : info, look, simulated, held.room, cards, held.atFill);
     });
-  }, [cards, minutes, trade, info, look, simulated]);
+  }, [cards, minutes, otherMinutes, idea.symbol, trade, info, look, simulated]);
   const view = views[cards.indexOf(card)] ?? views[views.length - 1];
+  // The tick of the card worked on: another market's on its own card
+  const tickNow = useRef(view.info.tickSize);
+  tickNow.current = view.info.tickSize;
   const fits = useMemo(() => !minutes || tradeFits(minutes, trade, info.tickSize), [minutes, trade, info.tickSize]);
 
   // The style last given to each kind of mark, for the next of that kind
   const styles = useRef<Record<MarkType, Partial<Mark>>>({ ...START });
   const mark = card.marks.find((m) => m.id === selected) ?? null;
   // The SMT and PSP check: the other markets over this card's candles, what was found, and what is pointed at
-  const compare = useCompare(!!look.compare && tab === "cards", idea.symbol, idea.entryTime, source, card, view.bars);
+  const compare = useCompare(!!look.compare && tab === "cards", view.symbol, idea.entryTime, source, card, view.bars);
   const read = useMemo(() => readOf(mark, view.bars, card.timeframe, compare.others), [mark, view.bars, card.timeframe, compare.others]);
   const pointedSmt = compare.finds.find((f) => f.id === pointed) ?? null;
   const pointedPsp = compare.psps.find((f) => f.id === pointed) ?? null;
@@ -342,7 +368,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
         event.preventDefault();
         const many = event.shiftKey ? 10 : 1;
         const dt = (event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0) * timeframeSeconds(card.timeframe) * many;
-        const dp = (event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0) * info.tickSize * many;
+        const dp = (event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0) * tickNow.current * many;
         return updateMark(current.id, (m) => moveMark(m, "body", { t: dt, p: dp }, { t: 0, p: 0 }));
       }
       const picked = TOOLS.find((t) => t.key.toLowerCase() === event.key.toLowerCase());
@@ -353,7 +379,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [adding, card.id, card.timeframe, duplicate, full, fullScreen, info.tickSize, onClose, removeMark, selected, step, tab, tool, updateMark]);
+  }, [adding, card.id, card.timeframe, duplicate, full, fullScreen, onClose, removeMark, selected, step, tab, tool, updateMark]);
 
   const setLook = (change: Partial<ShareLook>) => shareLook.set((was) => ({ ...was, ...change }));
   /** Shows or hides a part of the position tool on this card alone */
@@ -479,6 +505,21 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              disabled={!canMarkUp}
+              title={
+                canMarkUp
+                  ? "Opens the Trade page on this trade's day: switch markets and timeframes, draw, and save what the chart shows as cards here"
+                  : simulated
+                    ? "This trade was taken on simulated prices and the charts are on live ones now, so its day cannot be shown there"
+                    : "This trade was taken on real prices and the charts are on simulated ones now, so its day cannot be shown there"
+              }
+              onClick={markUp}
+              className="rounded-md border border-line px-2.5 py-1 text-xs hover:border-text disabled:opacity-50"
+            >
+              Mark up on chart
+            </button>
+            <button
+              type="button"
               aria-pressed={!!look.compare}
               title="Check the other markets of this one's group for SMTs over the card's candles (S)"
               onClick={() => setLook({ compare: !look.compare })}
@@ -570,7 +611,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
               view={view}
               own={own}
               look={look}
-              info={info}
+              info={view.info}
               fonts={fonts}
               tool={tool}
               selected={selected}
@@ -582,12 +623,12 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
               onRemember={remember}
               ghost={look.compare ? ghost : null}
               bench={bench}
-              symbol={trade.symbol}
+              symbol={view.symbol}
             />
 
             {look.compare && !full && (
               <ComparePanel
-                symbol={trade.symbol}
+                symbol={view.symbol}
                 card={card}
                 compare={compare}
                 read={read}
@@ -765,7 +806,7 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
                       </button>
                       <span className="tabular ml-auto font-mono text-[11px] text-muted">{view.bars.length} candles</span>
                     </div>
-                    {!own && (
+                    {!own && !view.other && (
                       <>
                         <Switch on={!!card.before} onChange={(before) => updateCard(card.id, (c) => ({ ...c, before: before || undefined }))}>
                           Candles stop at the entry
@@ -773,14 +814,17 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
                         {card.before && <p className="text-[11px] leading-snug text-muted">Nothing after the trade went in is shown: the plan, no result. Good for a before and after pair, or a higher timeframe as it stood at the entry.</p>}
                       </>
                     )}
-                    <span className="border-t border-line pt-2 text-xs text-muted">Position tool on this card</span>
-                    {!showsTool(card.timeframe, trade) && (
+                    {view.other && <p className="border-t border-line pt-2 text-[11px] leading-snug text-muted">A card of {view.symbol}, saved from the chart: the trade was taken on {trade.symbol}, so nothing of it is drawn here.</p>}
+                    {!view.other && <span className="border-t border-line pt-2 text-xs text-muted">Position tool on this card</span>}
+                    {!view.other && !showsTool(card.timeframe, trade) && (
                       <p className="text-[11px] leading-snug text-muted">Off unless switched on here: this card is not on the trade's entry timeframe, {tfLabel(entryTimeframe(trade))}.</p>
                     )}
-                    <Switch on={view.parts.box} onChange={(box) => setParts({ box })}>
-                      Risk and reward
-                    </Switch>
-                    {(own || card.before) && (
+                    {!view.other && (
+                      <Switch on={view.parts.box} onChange={(box) => setParts({ box })}>
+                        Risk and reward
+                      </Switch>
+                    )}
+                    {!view.other && (own || card.before) && (
                       <Switch on={view.parts.tags} onChange={(tags) => setParts({ tags })}>
                         Price tags
                       </Switch>
@@ -817,11 +861,12 @@ export function ShareStudio({ trade: idea, legs = [], source, simulated, onClose
               const last = i === views.length - 1;
               return (
                 <div key={v.id} className={`group relative shrink-0 rounded-md border-2 ${v.id === card.id ? "border-text" : "border-transparent hover:border-line"}`}>
-                  <button type="button" onClick={() => (setActiveId(v.id), setSelected(null))} aria-label={`Card ${i + 1}, ${v.tf}${last ? ", the trade" : v.before ? ", before the entry" : ""}`} aria-current={v.id === card.id} className="block">
+                  <button type="button" onClick={() => (setActiveId(v.id), setSelected(null))} aria-label={`Card ${i + 1}, ${v.other ? `${v.symbol} ` : ""}${v.tf}${last ? ", the trade" : v.before ? ", before the entry" : ""}`} aria-current={v.id === card.id} className="block">
                     <Thumb view={v} look={look} own={last} fonts={fonts} />
                   </button>
                   <span className="pointer-events-none absolute bottom-0.5 left-1 rounded bg-bg/80 px-1 font-mono text-[10px]">
-                    {i + 1} · {v.tf}
+                    {i + 1} · {v.other ? `${v.symbol} ` : ""}
+                    {v.tf}
                     {last ? " · trade" : v.before ? " · before" : ""}
                   </span>
                   {!last && (

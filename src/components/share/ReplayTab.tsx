@@ -451,6 +451,7 @@ export function ReplayTab({ views, look, fonts, trade }: { views: CardView[]; lo
                 <li key={scene.card}>
                   <button type="button" disabled={busy || scene.start >= REEL_WAIT} onClick={() => seek(scene.start + (i === 0 ? 0 : 1.2))} className="flex w-full justify-between rounded-md px-2 py-1 text-left hover:bg-surface-2">
                     <span>
+                      {view.other ? `${view.symbol} ` : ""}
                       {view.tf} {scene.kind === "entry" ? "· the trade" : view.title ? `· ${view.title}` : view.before ? "· to the entry" : "· context"}
                       {steps ? <span className="text-muted"> · {steps} {steps === 1 ? "step" : "steps"}</span> : null}
                     </span>

@@ -567,7 +567,8 @@ export function paintCard(ctx: CanvasRenderingContext2D, W: number, H: number, v
 
   // Footer: the result, large, and whose card it is
   const footY = H - g.bottom - 34 * s;
-  if (o.footer !== false && !o.bare) {
+  // (another market's card says nothing of the result: the trade was not taken there)
+  if (o.footer !== false && !o.bare && !view.other) {
     // A before card says the plan where the result goes
     const text = t?.plan ? planText(view.source).text : resultText(view.source, view.info, o.measure, o.share ?? 1);
     const outcome = view.trade?.outcome ?? "flat";

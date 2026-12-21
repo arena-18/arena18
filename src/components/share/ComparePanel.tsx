@@ -29,7 +29,7 @@ export interface Compare {
 const NONE: Compare = { markets: [], loading: [], others: [], finds: [], psps: [], splits: [] };
 
 /** Each other market's minutes around the trade: absent while loading, empty when there are none */
-function useOthers(symbols: readonly string[], at: number, source: HistorySource): Record<string, Bar[]> {
+export function useOthers(symbols: readonly string[], at: number, source: HistorySource): Record<string, Bar[]> {
   const key = `${symbols.join(",")}:${at}:${source}`;
   const [state, setState] = useState<{ key: string; minutes: Record<string, Bar[]> }>({ key: "", minutes: {} });
   useEffect(() => {

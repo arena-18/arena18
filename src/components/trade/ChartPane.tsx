@@ -31,6 +31,7 @@ import { BOOM_ID } from "@/lib/indicators/boom";
 import { usePersistentStore } from "@/lib/persistentStore";
 import { onThemeChange } from "@/lib/theme";
 import { useFinishedTrades } from "./finishedTrades";
+import { markupBoxes, markupStage, useMarkup } from "@/components/share/markupSession";
 
 // One chart of the Trade screen. Each shows its market on its timeframe with its drawings; only the chart worked on
 // trades (its box, order lines and fills) and edits drawings. A press on another makes it the one worked on.
@@ -139,8 +140,8 @@ export function ChartPane({
       orderDragOthers: (key, at) => hook().orderDragOthers?.(key, at) ?? [],
       onOrderMove: (key, at) => mine() && hook().onOrderMove(key, at),
       onOrderClose: (key) => mine() && hook().onOrderClose?.(key),
-      // A finished trade put away from its header's ×: on the Trade page's charts only
-      ...(drawingsScope === "live" ? { onTradeBoxClose: (key: string) => doneRef.current.putAway(key) } : {}),
+      // A finished trade put away from its header's × (only the day's own on the Trade page have one)
+      onTradeBoxClose: (key: string) => doneRef.current.putAway(key),
       onPriceMenu: (ask) => mine() && hook().onPriceMenu?.(ask),
       onPointer: (moment, price) => hook().onPointer(slot, moment, price),
       onView: (view) => hook().onView(slot, view),
@@ -199,9 +200,15 @@ export function ChartPane({
   const done = useFinishedTrades(info, liveCharts && !replaying);
   const doneRef = useRef(done);
   doneRef.current = done;
+  // A trade being marked up for its share cards (markupSession.ts) is drawn on its market's charts as the replay stands
+  const marking = useMarkup();
+  const markStage = marking && replayAt !== null && symbol === marking.trade.symbol ? markupStage(marking.trade, replayAt) : null;
+  const markedTrade = markStage ? marking!.trade : null;
+  const marked = useMemo(() => (markedTrade && markStage ? markupBoxes(markedTrade, info, markStage) : null), [markedTrade, markStage, info]);
   useEffect(() => {
-    chart?.setDoneBoxes(done.boxes);
-  }, [chart, done.boxes]);
+    if (marked) chart?.setDoneBoxes(marked, false);
+    else chart?.setDoneBoxes(done.boxes);
+  }, [chart, done.boxes, marked]);
   // The feed's minutes while they reach the moment, else the kept window around its day (an old day of a backtest)
   const { minutes, error: minutesError } = useReplayMinutes(replaying ? symbol : null, replayAt, history);
   // A daily or hourly chart's bars from before those minutes, joined on (null while they load)
@@ -280,7 +287,11 @@ export function ChartPane({
   }, [active, drawings, alertsState.alerts, alertsState.loaded, ownKey, liveCharts]);
 
   // Its indicators and which of their tables are folded
-  const indicators = indicatorsOf(indicatorSettings, slot);
+  // (while a trade is marked up for its share cards the charts are clean unless its Indicators switch is on: each
+  // indicator kept as it is and only not drawn, so the legend and the settings stay as they were)
+  const own = indicatorsOf(indicatorSettings, slot);
+  const bare = !!marking?.clean && replayAt !== null;
+  const indicators = useMemo(() => (bare ? own.map((i) => ({ ...i, visible: false })) : own), [bare, own]);
   const indicatorsKey = JSON.stringify(indicators);
   useEffect(() => {
     chart?.setIndicators(indicators);

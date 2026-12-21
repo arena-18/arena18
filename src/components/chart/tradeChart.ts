@@ -711,6 +711,11 @@ export class TradeChart {
     return this.bars[this.bars.length - 1]?.close ?? null;
   }
 
+  /** Every candle the chart holds now, for what it shows to be saved as a share card (src/lib/share/markup.ts) */
+  shownBars(): readonly Bar[] {
+    return this.bars;
+  }
+
   /** The closed candles of the market shown (the forming one left out), for a stop trailing the swings */
   closedBars(): readonly Bar[] {
     return this.bars.slice(Math.max(0, this.bars.length - 400), -1);
@@ -862,9 +867,9 @@ export class TradeChart {
    * The day's finished trades in this market, kept up beside whatever is on now (21 Dec 2026: on a live chart a trade
    * went as it closed, leaving its fills alone). Set apart from the trades on, which the page sets again at every price
    */
-  setDoneBoxes(boxes: TradeBox[]): void {
+  setDoneBoxes(boxes: TradeBox[], closable = true): void {
     this.doneBoxes = boxes;
-    this.tradeBoxLayer.closable = Boolean(this.callbacks.onTradeBoxClose);
+    this.tradeBoxLayer.closable = closable && Boolean(this.callbacks.onTradeBoxClose);
     this.tradeBoxLayer.set([...boxes, ...this.liveBoxes]);
   }
 
@@ -1084,7 +1089,7 @@ export class TradeChart {
     if (this.draft || pointsFor(this.tool) > 0) return this.pressDraw(event, at);
     // A finished trade's ×, shown while the pointer is on its header: the trade is put away (a finger's first tap on
     // the header shows it)
-    const head = this.callbacks.onTradeBoxClose ? this.tradeBoxLayer.headerAt(at.x, at.y) : null;
+    const head = this.tradeBoxLayer.closable ? this.tradeBoxLayer.headerAt(at.x, at.y) : null;
     if (head?.close) {
       event.preventDefault();
       event.stopPropagation();

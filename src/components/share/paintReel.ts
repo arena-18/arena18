@@ -359,8 +359,10 @@ function stretchOf(view: CardView, g: CardGeometry, next: CardView, gNext: CardG
     x1 = xAt(g, indexAt(view.bars, view.timeframe, next.bars[0].time));
     x2 = xAt(g, indexAt(view.bars, view.timeframe, next.bars[next.bars.length - 1].time + timeframeSeconds(next.timeframe)));
   }
-  let y1 = yOf(g, gNext.hi);
-  let y2 = yOf(g, gNext.lo);
+  // Another market's prices are not on this card's scale: between two markets the stretch is the candles' alone
+  const same = view.symbol === next.symbol;
+  let y1 = same ? yOf(g, gNext.hi) : plot.y;
+  let y2 = same ? yOf(g, gNext.lo) : plot.y + plot.h;
   x1 = clamp(x1, plot.x, plot.x + plot.w);
   x2 = clamp(x2, plot.x, plot.x + plot.w);
   y1 = clamp(y1, plot.y, plot.y + plot.h);

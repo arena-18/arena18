@@ -77,6 +77,10 @@ import { riskSyncActions } from "@/lib/risksync/client";
 import type { PassRead } from "@/lib/risksync/passLine";
 import { fateRows, fatesShort, ideaStanding, movedNote, stopFates } from "@/lib/risksync/stopFates";
 import { setFinishedVenue, toggleFinished, useFinishedTrades, withoutBoxed } from "./finishedTrades";
+import { MarkupLead, MarkupPanel, MarkupTail } from "@/components/share/MarkupBar";
+import { bringLiveDrawings, holdMarkup, markupReturn, markupScope, markupSession, markupStage, saveFromChart, unsaveCard, useMarkup } from "@/components/share/markupSession";
+import { afterMoment, entryMoment } from "@/lib/share/markup";
+import { useRouter } from "next/navigation";
 import {
   takeOff,
   openResult,
@@ -341,6 +345,19 @@ export function TradeScreen() {
   // The journal's pictures of each paper trade, as it goes in and as it comes out
   useTradePictures(chartsRef, active, replaying);
   // A trade the journal asked to see: its market on the chart worked on, replayed from the minute it went in
+  // A trade being marked up for its share cards (markupSession.ts): its market on the chart worked on, replayed with
+  // the whole trade on screen. The session lasts while this page is up and the replay runs
+  const marking = useMarkup();
+  const drawScope = marking ? markupScope(marking.trade.id) : "live";
+  const router = useRouter();
+  const [markSaid, setMarkSaid] = useState<string | null>(null);
+  useEffect(() => holdMarkup(), []);
+  useEffect(() => {
+    const session = markupSession.get();
+    if (!session) return;
+    setShown({ symbol: session.trade.symbol });
+    tradeReplay.start(afterMoment(session.trade));
+  }, []);
   useEffect(() => {
     const focus = chartFocus.peek();
     if (!focus) return;
@@ -380,6 +397,30 @@ export function TradeScreen() {
   }, [charts, replay.picking]);
   // Another page: the rewind ends with it
   useEffect(() => () => tradeReplay.end(), []);
+  // Back to live prices ends a mark-up too: its drawings are the trade's, not the live chart's
+  const markedReplay = useRef(false);
+  useEffect(() => {
+    if (marking && replaying) markedReplay.current = true;
+    else if (marking && markedReplay.current) markupSession.end();
+    if (!marking) markedReplay.current = false;
+  }, [marking, replaying]);
+  const markSave = (every: boolean) => {
+    const at = tradeReplay.get().at;
+    const list = every ? chartsRef.current.filter((c): c is TradeChart => !!c).slice(0, slots.length) : chart.current ? [chart.current] : [];
+    const results = list.map((c) => saveFromChart(c, at));
+    const failed = results.find((r) => !r.ok);
+    setMarkSaid(failed && !failed.ok ? failed.why : results.map((r) => (r.ok ? r.said : "")).join(" · ") || null);
+  };
+  const markSaveRef = useRef(markSave);
+  markSaveRef.current = markSave;
+  const markDone = () => {
+    const session = markupSession.get();
+    if (!session) return;
+    markupReturn.set(session.trade.id);
+    markupSession.end();
+    tradeReplay.end();
+    router.push("/journal");
+  };
 
   const onActivate = useCallback((slot: number) => saveWorkspace(() => ({ active: slot })), []);
 
@@ -409,7 +450,10 @@ export function TradeScreen() {
       replayingRef.current ? [] : riskSyncDragOthers(getSymbol(runningRef.current.find((i) => i.id === readRiskSyncKey(key)?.ideaId)?.symbol ?? live.current.symbol), runningRef.current, key, at),
     onOrderMove: (key, at) => (replayingRef.current ? replayLines.current?.move(key, at) : void actions.current.moveLine(key, at)),
     onOrderClose: (key) => (replayingRef.current ? replayLines.current?.close(key) : void actions.current.closeLine(key)),
-    onPriceMenu: setMenu,
+    // (not while a trade is marked up for its cards: nothing is ordered there)
+    onPriceMenu: (ask) => {
+      if (!markupSession.get()) setMenu(ask);
+    },
     ...grid.follow,
   };
 
@@ -1113,6 +1157,11 @@ export function TradeScreen() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // ⌘↵ saves the chart worked on as a share card while a trade is marked up; with Shift, every chart on screen
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && markupSession.get() && !typing(event.target)) {
+        event.preventDefault();
+        return markSaveRef.current(event.shiftKey);
+      }
       if (event.metaKey || event.ctrlKey || typing(event.target) || asking.current) return;
       // ⌥L and ⌥S by the key's place, as Option changes the letter on a Mac
       if (event.altKey) {
@@ -1370,7 +1419,7 @@ export function TradeScreen() {
 
         <DrawingKit
           chart={chartApi}
-          drawingsKey={drawingsKey(symbol, "live")}
+          drawingsKey={drawingsKey(symbol, drawScope)}
           barSeconds={timeframeSeconds(timeframe)}
           onPosition={(side) => dropRef.current(side)}
           overlay={slots.length > 1 ? overlays[active] : null}
@@ -1399,6 +1448,7 @@ export function TradeScreen() {
             htfCandles={htf.candles}
             replayAt={replay.at}
             history={history}
+            drawingsScope={drawScope}
           />
           {sliding && !panel.open && <PanelTab tabProps={panel.tabProps} label={replaying ? "Replay" : "Trade"} hint="Trade panel · rest the pointer here, click, or T" />}
         </DrawingKit>
@@ -1417,11 +1467,25 @@ export function TradeScreen() {
             marks={replay.orders
               .filter((o) => o.symbol === symbol)
               .map((o) => ({ at: o.at, kind: "in" as const, title: `${o.side === "long" ? "Long" : "Short"} taken` }))}
-            lead={<span className="rounded bg-accent/15 px-1.5 py-0.5 font-medium text-accent">Replay</span>}
+            lead={marking ? <MarkupLead session={marking} /> : <span className="rounded bg-accent/15 px-1.5 py-0.5 font-medium text-accent">Replay</span>}
             tail={
-              <button type="button" onClick={tradeReplay.end} className="h-7 rounded-md border border-line px-2 font-medium hover:bg-surface-2" title="Back to live prices">
-                Live
-              </button>
+              marking ? (
+                <MarkupTail
+                  stage={markupStage(marking.trade, replay.at)}
+                  several={slots.length}
+                  clean={marking.clean}
+                  onClean={markupSession.setClean}
+                  onEntry={() => tradeReplay.moveTo(() => entryMoment(marking.trade))}
+                  onAfter={() => tradeReplay.moveTo(() => afterMoment(marking.trade))}
+                  onSave={() => markSave(false)}
+                  onSaveAll={() => markSave(true)}
+                  onDone={markDone}
+                />
+              ) : (
+                <button type="button" onClick={tradeReplay.end} className="h-7 rounded-md border border-line px-2 font-medium hover:bg-surface-2" title="Back to live prices">
+                  Live
+                </button>
+              )
             }
           />
         )}
@@ -1494,7 +1558,19 @@ export function TradeScreen() {
             ×
           </button>
         )}
-        {replaying ? (
+        {replaying && marking ? (
+          <MarkupPanel
+            session={marking}
+            symbol={symbol}
+            said={markSaid}
+            onBring={() => {
+              const n = bringLiveDrawings(symbol, marking.trade.id);
+              setMarkSaid(n ? `Brought in ${n} of ${symbol}'s own ${n === 1 ? "drawing" : "drawings"}.` : `${symbol} has no drawings of its own to bring in that are not here already.`);
+            }}
+            onRemove={unsaveCard}
+            onDone={markDone}
+          />
+        ) : replaying ? (
           <ReplayDesk
             info={info}
             chart={chartApi}

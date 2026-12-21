@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { markupReturn } from "@/components/share/markupSession";
 import { TradeNewsLine } from "@/components/chart/NewsParts";
 import { ShareStudio } from "@/components/share/ShareStudio";
 import { chartFocus } from "@/components/trade/chartFocus";
@@ -27,7 +28,11 @@ const typing = (target: EventTarget | null) => target instanceof HTMLElement && 
 export function TradeSheet({ fact, list, onStep, onClose }: { fact: Fact; list: readonly string[]; onStep(id: string): void; onClose(): void }) {
   const { seen, money, historyOf, simulated, today } = useJournal();
   const router = useRouter();
-  const [sharing, setSharing] = useState(false);
+  // Back from marking the trade up on the chart (markupSession.ts): straight into its cards
+  const [sharing, setSharing] = useState(() => markupReturn.peek() === fact.idea.id);
+  useEffect(() => {
+    if (markupReturn.peek() === fact.idea.id) markupReturn.done();
+  }, [fact.idea.id]);
   const { idea } = fact;
   const info = getSymbol(idea.symbol);
   const result = resultOf(fact, money);

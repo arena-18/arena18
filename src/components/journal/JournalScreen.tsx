@@ -28,6 +28,7 @@ import { Replay } from "./Replay";
 import { RuleDialog } from "./Rules";
 import { TodayView } from "./TodayView";
 import { TradeSheet } from "./TradeSheet";
+import { markupReturn } from "@/components/share/markupSession";
 import { WeekCard } from "./WeekCard";
 import { WhatIfView } from "./WhatIfView";
 
@@ -144,6 +145,11 @@ export function JournalScreen() {
   const [weekCard, setWeekCard] = useState<string | null>(null);
   const [watching, setWatching] = useState<Watching | null>(null);
 
+  // Back from marking a trade up on the chart: its sheet opens, which opens its share studio (TradeSheet)
+  useEffect(() => {
+    const back = markupReturn.peek();
+    if (back && all.some((f) => f.idea.id === back)) setOpened({ id: back, list: [back] });
+  }, [all]);
   const go = useCallback((next: JournalTab) => view.set((v) => ({ ...v, tab: next })), []);
   const show = (change: Partial<typeof place>) => {
     setPlace((p) => ({ ...p, ...change }));
