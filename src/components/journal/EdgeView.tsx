@@ -6,6 +6,7 @@ import { findingsOf, versus, type Finding } from "@/lib/journal/findings";
 import { outcomeOf } from "@/lib/journal/ideas";
 import { readSearch } from "@/lib/journal/search";
 import { useJournal } from "./journalContext";
+import { WhenYouStop } from "./RunCards";
 import { BUTTON, Chip, Curve, figure, LINK, PlayButton, plural, Signal, SizeBar, toneOf, TradeRow } from "./parts";
 
 // Edge (17 Dec 2026): ask for trades in plain words, or read what works and what costs. Every number is on the Stats
@@ -127,6 +128,7 @@ function Found({ onQuery }: { onQuery(query: string): void }) {
         {list("Working", working, "Nothing yet. Each kind of trade needs about 12 before it says anything.")}
         {list("Costing you", costing, found.asked ? "Nothing that loses money on its own." : "Nothing yet.")}
       </div>
+      <WhenYouStop />
       <p className="max-w-prose text-xs text-muted">
         The bars say how sure each one is. “Clear so far” means a difference this wide is unlikely to be luck alone, and your newest trades agree. {found.asked > 0 && `${found.asked} kinds of trade were compared, and about one in twenty would look this clear by luck.`}
       </p>

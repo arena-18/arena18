@@ -14,6 +14,7 @@ import { usePersistentStore } from "@/lib/persistentStore";
 import { dayName } from "./JournalViews";
 import { useJournal } from "./journalContext";
 import { BUTTON, Chip, clockOf, FIELD, figure, Key, LINK, Mark, PlayButton, plural, PRIMARY, resultOf, Signal, toneOf, VersusBars } from "./parts";
+import { AfterLoss } from "./RunCards";
 import { RulesList } from "./Rules";
 import { SetupField, Slipped, TradeNote } from "./TradeAnswers";
 import { TradeChart } from "./TradeChart";
@@ -316,6 +317,7 @@ function Look({ fact, session, answered, onNext, onStop }: { fact: Fact; session
               <span className={`tabular font-mono text-4xl font-semibold ${toneOf(result.value)}`}>{out ? result.text : "…"}</span>
               <span className="text-sm">{out ? verdict(fact.kept!, outcomeOf(idea)) : ""}</span>
             </div>
+            {out && fact.kept && outcomeOf(idea) === "loss" && <AfterLoss fact={fact} />}
             <Slipped fact={fact} />
             <SetupField fact={fact} />
             <TradeNote fact={fact} />

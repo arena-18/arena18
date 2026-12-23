@@ -3,15 +3,19 @@
 import { useMemo } from "react";
 import { rText, type Idea, type IdeaNote } from "@/lib/journal/ideas";
 import { holdText, inRange, journalStats, type Drawdown, type HoldTimes, type Row, type StatLine, type StatsRange } from "@/lib/journal/journalStats";
+import { EARLY } from "@/lib/journal/losingRuns";
 import { formatMoney } from "@/lib/journal/stats";
+import { wilsonRange } from "@/lib/practice/prop/runStats";
 import { useJournal } from "./journalContext";
+import { ModelCards } from "./RunCards";
 
 // The journal's Stats (4 Dec 2026): how the trader's trades went, in R (or dollars, by the journal's R | $ switch
 // since 15 Dec 2026), over a range. Process first: trades taken by the
 // plan against those that broke it, as that is the number that says whether discipline pays. Then the result, the
 // running R, and the same cut by time of day, weekday, market and side. A tab of its own since 21 Dec 2026 (it sat folded
 // at the foot of Edge, where nobody looking for "Stats" found it), with the largest drawdown, shaded on the running
-// result, and how long winners and losers were held.
+// result, and how long winners and losers were held. Since 22 Dec 2026 the count to a hundred trades and the losing runs
+// to expect come first (RunCards.tsx).
 
 const RANGES: { key: StatsRange; name: string }[] = [
   { key: "30d", name: "30 days" },
@@ -22,6 +26,9 @@ const RANGES: { key: StatsRange; name: string }[] = [
 /** Under this many trades a row's numbers mean little, so it is drawn faint */
 const FEW = 5;
 
+/** Too few won and lost for one number: the range it likely sits in is shown instead (22 Dec 2026) */
+const few = (line: StatLine) => line.wins + line.losses > 0 && line.wins + line.losses < EARLY;
+const winRate = (line: StatLine) => (few(line) ? wilsonRange(line.wins, line.wins + line.losses).map((v) => Math.round(v * 100)).join("–") + "%" : pct(line.winRate));
 const pct = (value: number | null) => (value === null ? "–" : `${Math.round(value * 100)}%`);
 /** A figure in the journal's unit: R, or dollars with the cents dropped when there are none */
 const fig = (value: number | null, money: boolean) => (value === null ? "–" : money ? formatMoney(value, true).replace(/\.00$/, "") : rText(value));
@@ -56,6 +63,8 @@ export function StatsTab({ range, onRange }: { range: StatsRange; onRange(range:
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Your numbers</h1>
+      <ModelCards />
+      <h2 className="-mb-2 pt-2 text-base font-semibold">Every number</h2>
       <StatsView ideas={ideas} notes={notes} range={range} onRange={onRange} today={today} money={money} />
     </div>
   );
@@ -122,7 +131,7 @@ export function StatsView({
               tone={tone(s.all.totalR)}
             />
             <Figure name={`${unit} a trade`} value={r(s.all.avgR)} sub="expectancy" tone={tone(s.all.avgR)} />
-            <Figure name="Win rate" value={pct(s.all.winRate)} sub={`${s.all.wins} won · ${s.all.losses} lost`} />
+            <Figure name="Win rate" value={winRate(s.all)} sub={`${s.all.wins} won · ${s.all.losses} lost${few(s.all) ? ", few yet" : ""}`} />
             <Figure name="Profit factor" value={s.profitFactor === null ? "–" : s.profitFactor.toFixed(2)} sub={`${unit} won ÷ ${unit} lost`} />
             <Figure name="Average win" value={r(s.avgWinR)} tone="text-gain" />
             <Figure name="Average loss" value={r(s.avgLossR)} tone="text-calm" />
