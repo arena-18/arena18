@@ -23,7 +23,7 @@ const PATHS = 4000;
 const MOST_TRADES = 600;
 
 /** The same draws every time, so a number on screen never flickers */
-function draws(seed: number): () => number {
+export function draws(seed: number): () => number {
   let a = seed;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

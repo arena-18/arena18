@@ -14,7 +14,7 @@ import { usePersistentStore } from "@/lib/persistentStore";
 import { dayName } from "./JournalViews";
 import { useJournal } from "./journalContext";
 import { BUTTON, Chip, clockOf, FIELD, figure, Key, LINK, Mark, PlayButton, plural, PRIMARY, resultOf, Signal, toneOf, VersusBars } from "./parts";
-import { AfterLoss } from "./RunCards";
+import { AfterLoss, BiggerPicture } from "./RunCards";
 import { RulesList } from "./Rules";
 import { SetupField, Slipped, TradeNote } from "./TradeAnswers";
 import { TradeChart } from "./TradeChart";
@@ -191,6 +191,7 @@ export function TodayView({ look, onLetGo, onLater }: { look: LookBack; onLetGo(
       )}
       {head}
       {body}
+      {!session && !wrapping && <BiggerPicture />}
       <div className="grid gap-x-12 gap-y-10 pt-4 md:grid-cols-2">
         <Week look={look} onCatchUp={() => setSession({ ids: look.older.map((f) => f.idea.id), index: 0, past: true })} onLetGo={() => onLetGo(look.older[0].idea.date)} catching={session?.past === true} />
         <WorthKnowing />

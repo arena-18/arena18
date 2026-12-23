@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { backtestStore } from "@/components/backtest/backtestStore";
 import { planOf } from "@/lib/backtest/run";
+import { aboutWhen, exampleHundred, nextMilestone, reachedBy, RUN, runsText } from "@/lib/journal/bigPicture";
 import { controlOf, type Count } from "@/lib/journal/control";
 import { factsOf, type Fact } from "@/lib/journal/facts";
 import { ideasFromRuns, outcomeOf, rText, weekStart } from "@/lib/journal/ideas";
@@ -61,6 +62,8 @@ function CountCard({ models, model, trades, read, onPick }: { models: readonly M
   const newest = model.id === currentModel(models).id;
   const tested = useMemo(() => (own ? readModel(factsOf(ideasFromRuns(runs, (run) => planOf(run).firm), {})) : null), [own, runs]);
   const shown = trades.slice(-GOAL);
+  const next = nextMilestone(read.trades);
+  const when = useMemo(() => (own && newest && next !== null ? reachedBy(trades, next, today) : null), [own, newest, next, trades, today]);
   const list = trades.map((f) => f.idea.id);
   const save = () => {
     if (form === "name") renameModel(model.id, text);
@@ -116,7 +119,7 @@ function CountCard({ models, model, trades, read, onPick }: { models: readonly M
       <div className="grid grid-cols-[repeat(50,minmax(0,1fr))] gap-x-[3px] gap-y-1.5 md:grid-cols-[repeat(100,minmax(0,1fr))]">
         {Array.from({ length: GOAL }, (_, i) => {
           const fact = shown[i];
-          if (!fact) return <i key={i} className="h-7 rounded-[2px] bg-surface-2" aria-hidden />;
+          if (!fact) return <i key={i} className={`h-7 rounded-[2px] ${next !== null && next < GOAL && i < next ? "bg-line" : "bg-surface-2"}`} aria-hidden />;
           const outcome = outcomeOf(fact.idea);
           const said = `${dateOf(fact.idea.date, today)} ${clockOf(fact.idea.entryTime)} ${fact.idea.symbol} ${fact.idea.side}, ${resultOf(fact, false).text}${fact.kept === false ? ", broke the plan" : ""}`;
           return (
@@ -126,6 +129,12 @@ function CountCard({ models, model, trades, read, onPick }: { models: readonly M
           );
         })}
       </div>
+      {next !== null && read.trades > 0 && newest && (
+        <p className="text-sm">
+          <span className="font-semibold">{next - read.trades} to go until {next}</span>
+          {when && `: ${aboutWhen(when)} at your pace`}.
+        </p>
+      )}
       <CountText read={read} />
       {tested && tested.rate !== null && (
         <p className="text-xs text-muted">
@@ -246,6 +255,7 @@ function LosingRuns({ trades, read }: { trades: Fact[]; read: ModelRead }) {
           </p>
         )}
       </div>
+      <Picture rate={rate} winR={winR} />
       <div className="grid gap-3 md:grid-cols-2">
         <Sized
           stage="evaluation"
@@ -355,6 +365,121 @@ function Sized({ stage, name, plan, losses, says }: { stage: SizedStage; name: s
         On a {dollars(plan.stage.drawdown.amount)} drawdown.{plan.left !== null && ` Yours can take ${plan.left === 1 ? "one full loss" : `${plan.left} full losses`} now.`}
       </p>
     </div>
+  );
+}
+
+/** An example hundred trades at a win rate: its losing runs marked, and where it still ends. Nothing where that is not up */
+function Picture({ rate, winR }: { rate: number; winR: number }) {
+  const [nth, setNth] = useState(0);
+  const hundred = useMemo(() => exampleHundred(rate / 100, winR, nth), [rate, winR, nth]);
+  const { won, line, runs, most } = hundred;
+  const end = line[line.length - 1];
+  if (end <= 0) return null;
+  const low = Math.min(0, ...line);
+  const high = Math.max(...line);
+  const H = 96;
+  const x = (i: number) => ((i + 1) / won.length) * 1000;
+  const y = (v: number) => H - 4 - ((v - low) / (high - low || 1)) * (H - 20);
+  const path = (from: number, to: number) => {
+    const points: string[] = [];
+    for (let i = from; i <= to; i++) points.push(`${points.length ? "L" : "M"}${x(i).toFixed(1)},${y(i < 0 ? 0 : line[i]).toFixed(1)}`);
+    return points.join("");
+  };
+  const lengths = runs.map((r) => r.length).sort((a, b) => a - b);
+  const said = `${runs.length === 0 ? `No more than ${most === 1 ? "one loss" : `${most} losses`} in a row` : `${runsText(lengths)} on the way`}, and it ${runs.length ? "still " : ""}ends ${rText(end).replace(/\.\d+R$/, "R")}.`;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5">
+        <p className="max-w-prose text-base leading-snug" aria-live="polite">
+          {said}
+        </p>
+        <p className="flex flex-wrap items-baseline gap-x-3 text-xs text-muted">
+          <span>
+            An example: 100 trades, {rate}% won, wins of {rText(winR)}.
+          </span>
+          <button type="button" className={LINK} onClick={() => setNth(nth + 1)}>
+            Another 100
+          </button>
+        </p>
+      </div>
+      <div>
+        <div className="relative" style={{ height: H }}>
+          <svg viewBox={`0 0 1000 ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" role="img" aria-label={said}>
+            <line x1="0" x2="1000" y1={y(0)} y2={y(0)} stroke="var(--line)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+            <path d={path(-1, won.length - 1)} fill="none" stroke="var(--gain)" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            {runs.map((r) => (
+              <path key={r.from} d={path(r.from - 1, r.from + r.length - 1)} fill="none" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
+          {runs.map((r) => (
+            <span
+              key={r.from}
+              aria-hidden
+              className="tabular absolute -translate-y-full pl-1.5 font-mono text-[11px] font-semibold"
+              style={{ left: `${x(r.from + r.length / 2 - 1) / 10}%`, top: y((line[r.from] + line[r.from + r.length - 1]) / 2) + 2 }}
+            >
+              {r.length}
+            </span>
+          ))}
+        </div>
+        <div className="mt-1 flex h-4 items-end gap-px" aria-hidden>
+          {won.map((win, i) => (
+            <i key={i} className={`flex-1 rounded-[1px] ${win ? "h-full bg-gain" : `h-1/2 ${runs.some((r) => i >= r.from && i < r.from + r.length) ? "bg-text" : "bg-calm-bg"}`}`} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const HIGHER = [50, 60, 70];
+
+/** On Today while the last trade was a loss: how often four and five in a row come up even with a good win rate, and the hundred they sit in */
+export function BiggerPicture() {
+  const { seen, source } = useJournal();
+  const { trades } = useModel(null);
+  const read = useMemo(() => readModel(trades), [trades]);
+  const run = useMemo(() => losingRun(trades).now, [trades]);
+  if (source === "backtest" || !run || !seen.length) return null;
+  const rate = Math.min(95, Math.max(5, Math.round((read.plan ?? 0.5) * 100)));
+  const winR = read.wins >= FIRST_FEW && read.avgWin ? read.avgWin : USUAL_WIN;
+  return (
+    <section className={CARD} aria-label="The bigger picture">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="text-base font-semibold">The bigger picture</h2>
+        <p className="max-w-prose text-xl leading-snug">Good win rates have losing runs too.</p>
+      </div>
+      <table className="tabular w-full max-w-md text-sm">
+        <caption className="sr-only">Times in 100 that a losing run comes up somewhere in {GOAL} trades, by win rate</caption>
+        <thead>
+          <tr className="text-xs text-muted">
+            <th scope="col" className="pb-1 text-left font-normal">
+              Chance in {GOAL} trades, winning
+            </th>
+            {HIGHER.map((w) => (
+              <th key={w} scope="col" className="pb-1 text-right font-mono font-normal">
+                {w}%
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {[RUN, RUN + 1].map((length) => (
+            <tr key={length} className="border-t border-line">
+              <th scope="row" className="py-1.5 text-left font-normal">
+                {length} losses in a row
+              </th>
+              {HIGHER.map((w) => (
+                <td key={w} className="py-1.5 text-right font-mono font-semibold">
+                  {Math.round(runOdds(w / 100, length, GOAL) * 100)}%
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Picture rate={rate} winR={winR} />
+    </section>
   );
 }
 

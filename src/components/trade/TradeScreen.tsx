@@ -49,6 +49,7 @@ import { OrderCard, orderWords, type BoxOrder } from "./OrderCard";
 import { RiskSyncCard, type ArmBridge } from "./RiskSyncCard";
 import { copyRoleOf, followerSizes, useCopier } from "@/lib/copy/client";
 import { PriceMenu } from "./PriceMenu";
+import { useRunReminder } from "./runReminder";
 import { useRuleWatch } from "./ruleWatch";
 import { dayNotes, todayTradeDate } from "@/lib/journal/days";
 import { ReplayDesk, type ReplayLineActions } from "./ReplayDesk";
@@ -325,6 +326,7 @@ export function TradeScreen() {
     planning: box !== null,
   });
   const forToday = usePersistentStore(dayNotes)[todayTradeDate()]?.focus ?? null;
+  const inRun = useRunReminder(ideasLive);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<PriceAsk | null>(null);
@@ -1140,7 +1142,7 @@ export function TradeScreen() {
         : `${real ? real.name : "Paper account"} · ${whole(risk)} a trade · ${settings.targetR}R`,
       ...(sliding ? { onLead: () => panel.show("kept") } : {}),
       block: riskSyncOn ? (bridge?.block ?? null) : limitBlock,
-      say: rule.read ? { text: rule.read.text, warn: true } : forToday ? { text: `Today: ${forToday}`, warn: false } : null,
+      say: rule.read ? { text: rule.read.text, warn: true } : forToday || inRun ? { text: [inRun, forToday && `Today: ${forToday}`].filter(Boolean).join(" · "), warn: false } : null,
       quick: quick && !riskSyncOn ? { long: quick.long && !("why" in quick.long) ? orderWords(info, quick.long) : null, short: quick.short && !("why" in quick.short) ? orderWords(info, quick.short) : null } : null,
       resting:
         first && !riskSyncOn

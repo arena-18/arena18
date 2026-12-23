@@ -134,7 +134,7 @@ export function runKind(run: number, win: number, trades: number): RunKind {
 /** A chance as it is said: "31 in 100", "almost always", "almost never" */
 export function chanceText(chance: number): string {
   const n = Math.round(chance * 100);
-  return n >= 99 ? "almost always" : n < 1 ? "almost never" : `${n} times in 100`;
+  return n >= 99 ? "almost always" : n < 1 ? "almost never" : `${n} ${n === 1 ? "time" : "times"} in 100`;
 }
 
 /** What a losing run says right after a loss taken by the plan; `trades` is how many the model had by then */
