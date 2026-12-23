@@ -206,6 +206,8 @@ export interface Idea {
   thoughts?: Thought[];
   /** The stop as armed, which R is counted against once the stop has moved */
   firstStop?: number;
+  /** The target as leg 1 went in (22 Dec 2026), kept once the target is moved; absent on trades from before, or with no target */
+  firstTarget?: number;
   /** Every stop, target or entry moved since it was armed, oldest first */
   moves?: TradeMove[];
   /** Auto break-even, when chosen; `doneAt` once it has moved the stop (or found it there already), `seenAt` when its trigger was reached */

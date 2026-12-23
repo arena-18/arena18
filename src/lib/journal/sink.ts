@@ -69,6 +69,8 @@ export interface SinkTrade {
   thoughts?: Thought[];
   /** The stop as armed, when it was moved since (`stop` is the last) */
   firstStop?: number;
+  /** The target as leg 1 went in (`target` is the last); absent on trades from before 22 Dec 2026 */
+  firstTarget?: number;
   /** Every stop, target or entry moved while it was on, oldest first, and who moved it (24 Oct 2026) */
   moves?: TradeMove[];
   /** How good the setup looked, given when arming or after */
@@ -339,6 +341,7 @@ export function fromIdea(idea: Idea): SinkTrade | null {
     ...(idea.wide ? { wide: true as const } : {}),
     ...(idea.thoughts?.length ? { thoughts: idea.thoughts } : {}),
     ...(idea.firstStop !== undefined && idea.firstStop !== idea.stop ? { firstStop: idea.firstStop } : {}),
+    ...(idea.firstTarget !== undefined ? { firstTarget: idea.firstTarget } : {}),
     ...(idea.moves?.length ? { moves: idea.moves } : {}),
     ...(idea.plan?.grade ? { grade: idea.plan.grade } : {}),
     ...(idea.plan?.kind ? { kind: idea.plan.kind } : {}),

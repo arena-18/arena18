@@ -42,6 +42,8 @@ export interface Idea {
   /** The stop and target it went in with, where they are known: what a share card draws its risk and reward to */
   stop?: number;
   target?: number;
+  /** The target it went in with where `target` is a later one; null where it was moved and the first was not kept. Absent, `target` is the first */
+  firstTarget?: number | null;
   /**
    * Where its candles come from (replayHistory.ts), and whether those prices are the simulator's. Absent for a paper
    * trade, which is read from the feed as it is now.
@@ -154,6 +156,7 @@ export function ideaFromSink(t: SinkTrade): Idea | null {
   const stop = t.firstStop ?? t.stop;
   const accounts = new Set(t.legs.map((l) => l.account).filter(Boolean)).size;
   const legs = legsFromSink(t);
+  const first = t.firstTarget ?? (t.moves?.some((m) => m.target !== undefined) ? null : t.target);
   return {
     ...(legs.length ? { legs } : {}),
     id: t.id,
@@ -172,6 +175,7 @@ export function ideaFromSink(t: SinkTrade): Idea | null {
     pictures: t.id,
     ...(stop === undefined ? {} : { stop }),
     ...(t.target == null ? {} : { target: t.target }),
+    ...(t.target == null || first === t.target ? {} : { firstTarget: first ?? null }),
   };
 }
 

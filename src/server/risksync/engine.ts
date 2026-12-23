@@ -720,6 +720,7 @@ export class RiskSyncEngine {
     }
     await this.handOverLeads(idea, accounts);
     this.pinTarget(idea);
+    this.keepFirstTarget(idea);
     // Closed legs' accounts are no longer read, so their fills are asked for directly
     await this.collectResults(idea);
     // Not while closing: those orders are about to go
@@ -836,6 +837,15 @@ export class RiskSyncEngine {
     this.event(idea, `Target set at ${idea.targetR}R of leg 1's fill (${leader.fillPrice}): ${target}, from ${idea.target}`);
     idea.target = target;
     for (const leg of idea.legs) if (leg.status === "filled") leg.checkExitsUntil = this.now() + ALIGN_WINDOW_MS;
+  }
+
+  /** The target as leg 1 went in, kept once, so the journal can tell a target left alone from one moved (22 Dec 2026) */
+  private keepFirstTarget(idea: Idea): void {
+    if (idea.firstTarget !== undefined || idea.target === null) return;
+    const leader = idea.legs.find((l) => l.slot === 1 && l.fillPrice !== null);
+    // Already moved since it went in: a trade running from before this was kept
+    if (!leader || idea.moves?.some((m) => m.target !== undefined && m.at > (leader.filledAt ?? 0))) return;
+    idea.firstTarget = idea.target;
   }
 
   /**

@@ -81,6 +81,8 @@ export interface ModelRead {
   plan: number | null;
   /** The win rate its own average win and loss need to come out level; null without both */
   needs: number | null;
+  /** Its average win in R; null without one */
+  avgWin: number | null;
   stage: Stage;
   /** With a hundred trades: the whole range over what it needs, under it, or across it. Null before */
   verdict: "works" | "loses" | "unclear" | null;
@@ -112,6 +114,7 @@ export function readModel(facts: readonly Fact[]): ModelRead {
     range,
     plan: rate === null || decided < FIRST_FEW ? null : decided < EARLY ? range![0] : rate,
     needs,
+    avgWin: win,
     stage,
     verdict: stage !== "judged" || !range || needs === null ? null : range[0] > needs ? "works" : range[1] < needs ? "loses" : "unclear",
   };

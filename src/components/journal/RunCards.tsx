@@ -3,25 +3,28 @@
 import { useMemo, useState } from "react";
 import { backtestStore } from "@/components/backtest/backtestStore";
 import { planOf } from "@/lib/backtest/run";
+import { controlOf, type Count } from "@/lib/journal/control";
 import { factsOf, type Fact } from "@/lib/journal/facts";
-import { ideasFromRuns, outcomeOf, rText } from "@/lib/journal/ideas";
+import { ideasFromRuns, outcomeOf, rText, weekStart } from "@/lib/journal/ideas";
 import { chanceText, EARLY, FIRST_FEW, GOAL, HABIT, losingRun, readModel, runKind, runOdds, runText, stopHabits, usualRun, type Habit, type ModelRead } from "@/lib/journal/losingRuns";
 import { currentModel, modelsOf, modelStore, renameModel, startModel, tradesOf, undoModel, type Model } from "@/lib/journal/models";
+import { LEAST_LOSSES, MOST_LOSSES, passOdds, riskOf, USUAL_WIN } from "@/lib/journal/passOdds";
+import { setLosses, sizingStore, type SizedStage } from "@/lib/journal/sizing";
 import { sameRule } from "@/lib/journal/rules";
 import { rulesStore } from "@/lib/journal/rulesStore";
 import { usePersistentStore } from "@/lib/persistentStore";
 import { useJournal } from "./journalContext";
-import { useLossesLeft } from "./lossesLeft";
+import { useLossesLeft, useSizedPlans, type SizedPlan } from "./lossesLeft";
 import { BUTTON, clockOf, dateOf, FIELD, LINK, plural, PRIMARY, resultOf, Segments } from "./parts";
 
 // The count to a hundred, the losing runs to expect and when the trader stops (22 Dec 2026; the maths is in
 // lib/journal/losingRuns.ts). A journal with few trades says little and says so: the plan kept comes first, the win rate
-// is a range, and a habit is only counted until it has happened often enough to mean something.
+// is a range, and a habit is only counted until it has happened often enough to mean something. Evaluations and funded
+// accounts are sized apart, each for the losses the trader picks (passOdds.ts): it is information, and never holds or
+// warns of an order.
 
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 const CARD = "flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5";
-/** Losses an account can take where the journal cannot see one */
-const LOSSES = 10;
 
 /** The model being counted, and its trades whose result may show */
 function useModel(picked: string | null): { models: readonly Model[]; model: Model; trades: Fact[] } {
@@ -43,6 +46,7 @@ export function ModelCards() {
   return (
     <>
       <CountCard models={models} model={model} trades={trades} read={read} onPick={setPicked} />
+      {source !== "backtest" && <ControlCard trades={trades} />}
       <LosingRuns key={`${source}:${model.id}`} trades={trades} read={read} />
     </>
   );
@@ -137,7 +141,7 @@ function CountText({ read }: { read: ModelRead }) {
   if (rate === null || !range) return <p className="text-sm text-muted">Each trade adds one. Ten say little and a hundred say a lot, so nothing is judged before then.</p>;
   const plan = read.asked > 0 && (
     <p className="text-lg">
-      {read.kept} of {read.asked} by your plan.{read.kept === read.asked ? " That is the part you control." : ""}
+      {read.kept} of {read.asked} by your plan.
     </p>
   );
   const between = `${pct(range[0])} to ${pct(range[1])}`;
@@ -165,46 +169,92 @@ function CountText({ read }: { read: ModelRead }) {
   );
 }
 
+/** What the trader controls, as counts for the newest week with trades */
+function ControlCard({ trades }: { trades: Fact[] }) {
+  const { today, open } = useJournal();
+  const control = useMemo(() => controlOf(trades), [trades]);
+  if (!control || !(control.plan.of + control.losses.of + control.targets.of)) return null;
+  const rows: [string, Count, string][] = [
+    ["Plan kept", control.plan, "Of the trades you answered"],
+    ["Losses kept to 1R", control.losses, "Of the losses with a stop. A little over is slippage and fees"],
+    ["Winners held to target", control.targets, "Of the winners with a target: out at the first target it went in with, or past it"],
+  ];
+  return (
+    <section className={CARD} aria-label="What you control">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-base font-semibold">What you control</h2>
+        <span className="text-xs text-muted">{control.week === weekStart(today) ? "This week" : `Week of ${dateOf(control.week, today)}`}</span>
+      </div>
+      <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-3">
+        {rows.map(([name, count, hint]) => (
+          <div key={name} title={hint} className="flex items-baseline justify-between gap-3 sm:flex-col-reverse sm:justify-end sm:gap-0.5">
+            <dt className="text-xs text-muted">{name}</dt>
+            <dd className="tabular font-mono text-lg font-semibold">
+              {count.of === 0 ? (
+                <span className="font-normal text-muted">none yet</span>
+              ) : count.not.length ? (
+                <button type="button" title="See the others" className="underline decoration-line underline-offset-4 hover:decoration-text" onClick={() => open(count.not[0].idea.id, count.not.map((f) => f.idea.id))}>
+                  {count.yes} of {count.of}
+                </button>
+              ) : (
+                `${count.yes} of ${count.of}`
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 const LENGTHS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const RATES = [25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85];
 const STRETCHES = [20, 50, 100, 200] as const;
 
 function LosingRuns({ trades, read }: { trades: Fact[]; read: ModelRead }) {
   const { source } = useJournal();
-  const lives = useLossesLeft(source, trades);
-  // An account already out of room is done: the runs are for those still trading
-  const seenLeft = lives.find((n) => n > 0) ?? null;
-  const whose = lives.filter((n) => n > 0).length > 1 ? "your tightest account" : "your account";
+  const sizes = usePersistentStore(sizingStore);
+  const plans = useSizedPlans(source, trades);
   const mine = read.plan === null ? null : Math.min(95, Math.max(5, Math.round(read.plan * 100)));
   const [row, setRow] = useState<number | null>(null);
   const [stretch, setStretch] = useState<number>(GOAL);
-  const [losses, setLosses] = useState<number | null>(null);
-  const left = losses ?? Math.max(1, seenLeft ?? LOSSES);
   const rate = row ?? mine ?? 50;
   const rows = useMemo(() => [...new Set([...RATES, ...(mine === null ? [] : [mine])])].sort((a, b) => a - b), [mine]);
   const table = useMemo(() => rows.map((w) => ({ w, odds: LENGTHS.map((k) => runOdds(w / 100, k, stretch)) })), [rows, stretch]);
   const run = useMemo(() => losingRun(trades), [trades]);
   const usual = usualRun(rate / 100, stretch);
-  const early = read.plan !== null && read.wins + read.losses < EARLY;
-  const rare = mine !== null && run.most > 1 && runKind(run.most, read.plan!, read.wins + read.losses) === "rare";
+  const decided = read.wins + read.losses;
+  const early = read.plan !== null && decided < EARLY;
+  const rare = mine !== null && run.most > 1 && runKind(run.most, read.plan!, decided) === "rare";
+  // A few wins make no average: until then a usual one stands in
+  const winR = read.wins >= FIRST_FEW && read.avgWin ? read.avgWin : USUAL_WIN;
+  const evaluation = plans.evaluation.stage;
+  const odds = useMemo(() => passOdds(evaluation, rate / 100, winR, sizes.evaluation), [evaluation, rate, winR, sizes.evaluation]);
   return (
     <section className={CARD} aria-label="Losing runs">
       <div className="flex flex-col gap-1.5">
         <h2 className="text-base font-semibold">Losing runs</h2>
         <p className="max-w-prose text-xl leading-snug" aria-live="polite">
-          {usual < 1 ? `At ${rate}%, a loss in ${stretch} trades is unlikely.` : `At ${rate}%, expect ${usual === 1 ? "a loss" : `a run of about ${usual} losses`} somewhere in ${stretch} trades.`}{" "}
-          {left > usual ? "" : left === usual ? `That is all ${whose} can take.` : `That is more than ${whose} can take.`}
+          {usual < 1 ? `At ${rate}%, a loss in ${stretch} trades is unlikely.` : `At ${rate}%, expect ${usual === 1 ? "a loss" : `a run of about ${usual} losses`} somewhere in ${stretch} trades.`}
         </p>
-        <p className="max-w-prose text-sm text-muted">
-          A run of {left}{seenLeft !== null && losses === null ? `, all ${whose} can take,` : ""} comes up {chanceText(runOdds(rate / 100, left, stretch))}.
-          {row === null && early && ` Planned at ${rate}%, the low end of your range, until you have ${EARLY} trades.`}
-          {row === null && mine === null && ` Shown at 50% until you have ${FIRST_FEW} trades won or lost.`}
-        </p>
+        {((row === null && early) || (row === null && mine === null)) && (
+          <p className="max-w-prose text-sm text-muted">{mine === null ? `Shown at 50% until you have ${FIRST_FEW} trades won or lost.` : `Planned at ${rate}%, the low end of your range, until you have ${EARLY} trades.`}</p>
+        )}
         {run.most > 0 && (
           <p className="text-sm text-muted">
             {run.now ? `Now: ${run.now} in a row. ` : ""}Longest so far: {run.most}.{rare && " That is rare for your win rate: worth a look at those trades."}
           </p>
         )}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Sized
+          stage="evaluation"
+          name="Evals"
+          plan={plans.evaluation}
+          losses={sizes.evaluation}
+          says={!odds ? "" : odds.trades === null ? "Almost none pass." : `About ${Math.round(odds.pass * 100)}% pass, in about ${odds.trades} trades.`}
+        />
+        <Sized stage="funded" name="Funded" plan={plans.funded} losses={sizes.funded} says={`A run of ${sizes.funded} comes up ${chanceText(runOdds(rate / 100, sizes.funded, stretch))}.`} />
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs">
         <span className="flex items-center gap-2">
@@ -212,20 +262,8 @@ function LosingRuns({ trades, read }: { trades: Fact[]; read: ModelRead }) {
           <Segments label="Trades" value={stretch} options={STRETCHES.map((n) => ({ value: Number(n), name: String(n) }))} onPick={(n) => setStretch(Number(n))} />
           <span className="text-muted">trades</span>
         </span>
-        <span className="flex items-center gap-2">
-          <span className="text-muted">Losses {whose} can take</span>
-          <span className="flex items-center overflow-hidden rounded-lg border border-line">
-            <button type="button" aria-label="One fewer" disabled={left <= 1} onClick={() => setLosses(left - 1)} className="px-2.5 py-1 hover:bg-surface-2 disabled:opacity-40">
-              −
-            </button>
-            <span className="tabular min-w-6 text-center font-mono font-semibold">{left}</span>
-            <button type="button" aria-label="One more" disabled={left >= 40} onClick={() => setLosses(left + 1)} className="px-2.5 py-1 hover:bg-surface-2 disabled:opacity-40">
-              +
-            </button>
-          </span>
-        </span>
-        {(row !== null || losses !== null) && (
-          <button type="button" className={LINK} onClick={() => (setRow(null), setLosses(null))}>
+        {row !== null && (
+          <button type="button" className={LINK} onClick={() => setRow(null)}>
             Back to yours
           </button>
         )}
@@ -234,15 +272,23 @@ function LosingRuns({ trades, read }: { trades: Fact[]; read: ModelRead }) {
         <table className="tabular w-full min-w-[34rem] table-fixed border-separate border-spacing-[3px] text-center font-mono text-xs">
           <caption className="sr-only">Chance of at least one run of losses this long in {stretch} trades, by win rate</caption>
           <thead>
-            <tr className="text-muted">
+            <tr className="align-bottom text-muted">
               <th scope="col" className="w-14 font-normal">
                 Won
               </th>
-              {LENGTHS.map((k) => (
-                <th key={k} scope="col" className="font-normal">
-                  {k}
-                </th>
-              ))}
+              {LENGTHS.map((k) => {
+                const sized = [...(k === sizes.evaluation ? ["Eval"] : []), ...(k === sizes.funded ? ["Funded"] : [])];
+                return (
+                  <th key={k} scope="col" className={sized.length ? "font-semibold text-text" : "font-normal"}>
+                    {sized.map((name) => (
+                      <span key={name} className="block font-sans text-[10px] leading-tight">
+                        {name}
+                      </span>
+                    ))}
+                    {k}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
@@ -259,25 +305,56 @@ function LosingRuns({ trades, read }: { trades: Fact[]; read: ModelRead }) {
                     {w}%
                   </button>
                 </th>
-                {odds.map((chance, i) => {
-                  const strength = Math.round(6 + chance * 80);
-                  return (
-                    <td
-                      key={LENGTHS[i]}
-                      className={`rounded py-1.5 ${w === rate ? "outline outline-1 outline-text" : ""}`}
-                      style={{ background: `color-mix(in srgb, var(${LENGTHS[i] >= left ? "--loss" : "--text"}) ${strength}%, var(--surface))`, color: chance > 0.75 ? "var(--surface)" : "var(--text)" }}
-                    >
-                      {Math.round(chance * 100)}
-                    </td>
-                  );
-                })}
+                {odds.map((chance, i) => (
+                  <td
+                    key={LENGTHS[i]}
+                    className={`rounded py-1.5 ${w === rate ? "outline outline-1 outline-text" : ""}`}
+                    style={{ background: `color-mix(in srgb, var(--text) ${Math.round(6 + chance * 80)}%, var(--surface))`, color: chance > 0.55 ? "var(--surface)" : "var(--text)" }}
+                  >
+                    {Math.round(chance * 100)}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="max-w-prose text-xs text-muted">Times in 100 that a run of losses this long comes up at least once. Red: a run {whose} could not take, starting from where it is now. Press a win rate to see it.</p>
+      <p className="max-w-prose text-xs text-muted">
+        Times in 100 that a run of losses this long comes up at least once. Press a win rate to see it. Passing counts wins of {rText(winR)} and leaves out fees, daily limits and consistency rules.
+      </p>
     </section>
+  );
+}
+
+const dollars = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+/** One kind of account: how many full losses it is sized for, the risk that makes it, and what to expect. Information only */
+function Sized({ stage, name, plan, losses, says }: { stage: SizedStage; name: string; plan: SizedPlan; losses: number; says: string }) {
+  const step = "px-2.5 py-1 hover:bg-surface-2 disabled:opacity-40";
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line p-3.5" role="group" aria-label={name}>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-sm font-semibold">{name}</span>
+        <span className="flex items-center gap-2 text-xs">
+          <span className="flex items-center overflow-hidden rounded-lg border border-line">
+            <button type="button" aria-label="One loss fewer" disabled={losses <= LEAST_LOSSES} onClick={() => setLosses(stage, losses - 1)} className={step}>
+              −
+            </button>
+            <span className="tabular min-w-6 text-center font-mono font-semibold">{losses}</span>
+            <button type="button" aria-label="One loss more" disabled={losses >= MOST_LOSSES} onClick={() => setLosses(stage, losses + 1)} className={step}>
+              +
+            </button>
+          </span>
+          <span className="text-muted">losses</span>
+        </span>
+      </div>
+      <p className="text-sm" aria-live="polite">
+        <span className="tabular font-mono text-lg font-semibold">{dollars(riskOf(plan.stage, losses))}</span> a trade. {says}
+      </p>
+      <p className="text-xs text-muted">
+        On a {dollars(plan.stage.drawdown.amount)} drawdown.{plan.left !== null && ` Yours can take ${plan.left === 1 ? "one full loss" : `${plan.left} full losses`} now.`}
+      </p>
+    </div>
   );
 }
 

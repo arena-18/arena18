@@ -590,10 +590,24 @@ describe("a target pinned at 1R", () => {
     expect(idea.events.map((e) => e.text)).toContain("Target set at 1R of leg 1's fill (7700.25): 7710.5, from 7710");
     // Set once: the target is the trader's to move afterwards
     expect(idea.targetSetAt).toBeDefined();
+    expect(idea.firstTarget).toBe(7710.5);
     const moved = await engine.reprice(idea.id, { target: 7715 });
     expect(moved.ok).toBe(true);
     await engine.tick();
     expect(engine.list()[0].target).toBe(7715);
+    // The first is kept, so the journal can tell it was moved
+    expect(engine.list()[0].firstTarget).toBe(7710.5);
+  });
+
+  it("keeps the first target as leg 1 goes in, a move while it rests included", async () => {
+    const { engine, get, fill } = setup();
+    const armed = await engine.arm({ ...LONG, target: 7710 });
+    if (!armed.ok) throw new Error(armed.error);
+    await engine.reprice(armed.idea.id, { target: 7712 });
+    expect(engine.list()[0].firstTarget).toBeUndefined();
+    fill("lucid", get("lucid").orders[0].id, 7700);
+    await engine.tick();
+    expect(engine.list()[0].firstTarget).toBe(7712);
   });
 
   it("leaves the target alone when not pinned", async () => {
